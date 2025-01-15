@@ -1,0 +1,579 @@
+# GATK variant calling pipeline for SNPs and INDELs
+
+# Split intervals (scatter)
+rule split_intervals:
+    input:
+        inp1 = intervals_list,
+    output:
+        expand(os.path.join(variant_calling_haplotypecaller_dir,"scatter","{lists}","scattered.interval_list"),lists = [f"temp_{i:04d}_of_{scattered_lists}" for i in range(1, scattered_lists+1)]),
+    threads: lambda wildcards, attempt: ( 2 * attempt )
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 100 * attempt ),
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        scatter_dir = os.path.join(variant_calling_haplotypecaller_dir,"scatter"),
+        scattered_lists = scattered_lists,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        mkdir -m 777 -p {params.scatter_dir}
+        gatk IntervalListTools \
+        -I {input.inp1} \
+        --SUBDIVISION_MODE BALANCING_WITHOUT_INTERVAL_SUBDIVISION_WITH_OVERFLOW \
+        --SCATTER_COUNT {params.scattered_lists} \
+        -O {params.scatter_dir} \
+        --TMP_DIR {params.tmp_dir}
+        """
+
+# Start variant calling using HaplotypeCaller using the scattered intervals
+rule call_gvcf:
+    input:
+        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        inp2 = os.path.join(variant_calling_haplotypecaller_dir, "scatter", "{lists}", "scattered.interval_list"),
+        inp3 = expand(os.path.join(variant_calling_haplotypecaller_dir,"scatter","{lists}","scattered.interval_list"),lists = [f"temp_{i:04d}_of_{scattered_lists}" for i in range(1, scattered_lists+1)]),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"scatter","{sample}","{lists}.haplotypecaller.g.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 2 * attempt )
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 2400 * attempt ),
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        ref_fasta = ref_fasta,
+        dbsnp = dbsnp_dir,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        mkdir -m 777 -p ./tmp
+        gatk --java-options "-Xmx{resources.mem_mb}m" HaplotypeCaller \
+        --input {input.inp1} \
+        --output {output} \
+        --reference {params.ref_fasta} \
+        --dbsnp {params.dbsnp} \
+        --tmp-dir {params.tmp_dir} \
+        --intervals {input.inp2} \
+        -ERC GVCF
+        """
+
+# merge vcfs and sort (gather)
+rule gather_gvcfs:
+    input:
+        expand(os.path.join(variant_calling_haplotypecaller_dir,"scatter","{{sample}}/{lists}.haplotypecaller.g.vcf.gz"), lists = [f"temp_{i:04d}_of_{scattered_lists}" for i in range(1, scattered_lists+1)]),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"{sample}.haplotypecaller.g.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 31000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 240 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        tmp_dir = tmp_dir,
+        script_sif = script_sif,
+        input_files = lambda wildcards, input, output: " ".join(["-I " + i for i in input]),
+    shell:
+        """
+        java -jar {params.script_sif}/picard.jar SortVcf \
+        {params.input_files} \
+        -O {output} \
+        --TMP_DIR {params.tmp_dir}
+        """
+
+# Create a tsv file mapping each sample name to the corresponding g.vcf file
+rule mapping:
+    input:
+        expand(os.path.join(variant_calling_haplotypecaller_dir,"{sample}.haplotypecaller.g.vcf.gz"),sample = samples),
+    output:
+        os.path.join(result_dir,"csv/gvcf.csv")
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 5 * attempt ),
+    params:
+        samples = samples
+    run:
+        df = pd.DataFrame({'Sample':params.samples, 'VCF': input})
+        df.to_csv(output[0], sep='\t', index=False, header=False)
+
+
+# Consolidate individual samples into a GenomicsDB database
+rule consolidation_gvcf:
+    input:
+        csv = os.path.join(result_dir,"csv/gvcf.csv"),
+        list = expand(os.path.join(intervals_list_dir,"{{i}}.interval_list"),i = range(number_of_interval_lists)),
+    output:
+        out1 = directory(os.path.join(variant_calling_haplotypecaller_dir,"GenomicsDBImport{i}")),
+        out2 = os.path.join(result_dir,"genomicsDBImport{i}.done.txt"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 29000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 2400 * attempt ),
+        partition = high_memory_queue
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        gatk --java-options "-Xmx$(({resources.mem_mb}-4000))m" GenomicsDBImport \
+        --sample-name-map {input.csv} \
+        --genomicsdb-workspace-path {output.out1} \
+        -L {input.list} \
+        --tmp-dir {params.tmp_dir} \
+        --reader-threads {threads}
+
+        touch {output.out2}
+        """
+
+# From the individual sample vcf files in the GenomicsDB database one joint gvcf file is created
+rule genotype_gvcf:
+    input:
+        inp1 = os.path.join(variant_calling_haplotypecaller_dir,"GenomicsDBImport{i}"),
+        inp2 = os.path.join(result_dir,"genomicsDBImport{i}.done.txt"),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf{i}.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 16000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 2400 * attempt ),
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        ref_fasta = ref_fasta,
+        dbsnp = dbsnp_dir,
+        tmp_dir = tmp_dir,
+        geno_dir = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf")
+    shell:
+        """
+        rm {input.inp2}
+        chmod 777 {input.inp1}
+        mkdir -m 777 -p {params.geno_dir}
+        gatk --java-options "-Xmx{resources.mem_mb}m" GenotypeGVCFs \
+        -R {params.ref_fasta} \
+        -V "gendb://{input.inp1}" \
+        -O {output} \
+        --dbsnp {params.dbsnp} \
+        --tmp-dir {params.tmp_dir}
+        rm -r {input.inp1}
+        """
+
+
+# Merge genotyped_gvcfs
+rule merge_gvcfs:
+    input:
+        expand(os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf{i}.vcf.gz"),i=range(number_of_interval_lists)),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 480 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        dict = ref_dict,
+        tmp_dir = tmp_dir,
+        input_files = lambda wildcards, input, output: " ".join(["--INPUT " + i for i in input]),
+    shell:
+        """
+        mkdir -m 777 -p ./tmp
+        gatk --java-options "-Xmx{resources.mem_mb}m" MergeVcfs \
+        {params.input_files} \
+        --OUTPUT {output} \
+        --SEQUENCE_DICTIONARY {params.dict} \
+        --TMP_DIR {params.tmp_dir}
+        """
+
+
+# Sort the created gvcf file
+rule sort:
+    input:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf.vcf.gz"),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 300 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 180 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    params:
+        scattered = expand(os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf{i}.vcf.gz"),i=range(number_of_interval_lists)),
+    shell:
+        """
+        bcftools sort \
+        --output {output} \
+        {input}
+
+        rm {params.scattered}
+        """        
+
+# Index sorted gvcf file
+rule vcf_index:
+    input:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted.vcf.gz"),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted.vcf.gz.tbi"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 300 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"samtools.sif")
+    shell:
+        """
+        tabix -p vcf {input}
+        """
+
+# Recalibrate SNPS in gvcf file
+rule variant_recalibration_snps:
+    input:
+        inp1 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted.vcf.gz"),
+        inp2 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted.vcf.gz.tbi"),
+    output:
+        out1 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted_SNP.recal"),
+        out2 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted_SNP.tranches"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 1400 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        ref_fasta = ref_fasta,
+        dbsnp = dbsnp_dir,
+        omni_1000 = snps_omni_1000G_dir,
+        snps_1000G = snps_1000G_dir,
+        hapmap = snps_hapmap_dir,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        mkdir -m 777 -p ./tmp
+        gatk --java-options "-Xmx{resources.mem_mb}m" VariantRecalibrator \
+        --variant {input.inp1} \
+        --output {output.out1} \
+        --tranches-file {output.out2} \
+        --reference {params.ref_fasta} \
+        --tmp-dir {params.tmp_dir} \
+        --resource:hapmap,known=false,training=true,truth=true,prior=15.0 {params.hapmap} \
+        --resource:omni,known=false,training=true,truth=true,prior=12.0 {params.omni_1000} \
+        --resource:1000G,known=false,training=true,truth=false,prior=10.0 {params.snps_1000G} \
+        --resource:dbsnp,known=true,training=false,truth=false,prior=2.0 {params.dbsnp} \
+        -mode SNP \
+        -an QD -an MQ -an MQRankSum -an ReadPosRankSum -an FS -an SOR
+        """
+# sample annotations are (important: annotations must also be in training sets (in INFO field)): -an QD -an MQRankSum -an ReadPosRankSum -an MQ -an SOR -an AD -an AC
+# don't use -an DP on exome data
+# further information: https://gatk.broadinstitute.org/hc/en-us/articles/4402736812443-Which-training-sets-arguments-should-I-use-for-running-VQSR-
+
+rule variant_recalibration_indels:
+    input:
+        inp1 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted.vcf.gz"),
+        inp2 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted.vcf.gz.tbi"),
+    output:
+        out1 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted_INDELS.recal"),
+        out2 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted_INDELS.tranches"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 700 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        ref_fasta = ref_fasta,
+        dbsnp = dbsnp_dir,
+        indel_1000 = indel_mill_1000G_dir,
+        indel_38 = indel_hg38_dir,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        mkdir -m 777 -p ./tmp
+        gatk --java-options "-Xmx{resources.mem_mb}m" VariantRecalibrator \
+        --variant {input.inp1} \
+        --output {output.out1} \
+        --tranches-file {output.out2} \
+        --reference {params.ref_fasta} \
+        --tmp-dir {params.tmp_dir} \
+        --resource:mills,known=false,training=true,truth=true,prior=12.0 {params.indel_1000} \
+        --resource:gatk,known=false,training=true,truth=true,prior=10.0 {params.indel_38} \
+        --resource:dbsnp,known=true,training=false,truth=false,prior=2.0 {params.dbsnp} \
+        -mode INDEL \
+        -an QD -an MQ -an MQRankSum -an ReadPosRankSum -an FS -an SOR
+        """
+# See comments at recalibration_snps
+
+# Apply the recalibration on SNPS. Filters can be applied here, e.g.: --ts_filter_level 99.0
+rule apply_vqsr_snps:
+    input:
+        inp1 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted_SNP.recal"),
+        inp2 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted_SNP.tranches"),
+        inp3 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted.vcf.gz"),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_SNP.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 480 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        ref_fasta = ref_fasta,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        mkdir -m 777 -p ./tmp
+        gatk --java-options "-Xmx{resources.mem_mb}m" ApplyVQSR \
+        --variant {input.inp3} \
+        --output {output} \
+        --reference {params.ref_fasta} \
+        --tranches-file {input.inp2} \
+        --truth-sensitivity-filter-level 99.0 \
+        --recal-file {input.inp1} \
+        --tmp-dir {params.tmp_dir} \
+        -mode SNP
+        """
+
+# Apply the recalibration on INDEL. Filters can be applied here, e.g.: --ts_filter_level 99.0
+rule apply_vqsr_indels:
+    input:
+        inp1 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted_INDELS.recal"),
+        inp2 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted_INDELS.tranches"),
+        inp3 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_sorted.vcf.gz"),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_INDELS.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 480 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        ref_fasta = ref_fasta,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        mkdir -m 777 -p ./tmp
+        gatk --java-options "-Xmx{resources.mem_mb}m" ApplyVQSR \
+        --variant {input.inp3} \
+        --output {output} \
+        --reference {params.ref_fasta} \
+        --tranches-file {input.inp2} \
+        --truth-sensitivity-filter-level 99.0 \
+        --recal-file {input.inp1} \
+        --tmp-dir {params.tmp_dir} \
+        -mode INDEL
+        """
+
+# Merge filtered and recalibrated SNPS and INDEL files
+rule merge_vqsr:
+    input:
+        inp1 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_SNP.vcf.gz"),
+        inp2 = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_INDELS.vcf.gz"),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 480 * attempt ),
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        dict = ref_dict,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        mkdir -m 777 -p ./tmp
+        gatk --java-options "-Xmx{resources.mem_mb}m" MergeVcfs \
+        --INPUT {input.inp1} \
+        --INPUT {input.inp2} \
+        --OUTPUT {output} \
+        --SEQUENCE_DICTIONARY {params.dict} \
+        --TMP_DIR {params.tmp_dir}
+        """
+
+rule normalize_cohort_GATK:
+    input:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final.vcf.gz"),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final_norm.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    params:
+        ref_fasta = ref_fasta,
+    shell:
+        """
+        bcftools view --include 'COUNT(GT="alt") > 0' --output-type v  {input} | bcftools norm -m-both -f {params.ref_fasta} --output-type z --output {output}
+        """
+
+rule QC_cohort_GATK:
+    input:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final_norm.vcf.gz"),
+    output:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final_QC_norm.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    params:
+        temp_file = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final_QC_1_von_2.vcf.gz"),
+    shell:
+        """
+        bcftools +fill-tags --output-type v {input} -- --tags TYPE | bcftools filter --include '(TYPE="snp" & FORMAT/DP > 7) | (TYPE="indel" & FORMAT/DP > 10)' -O z -o {params.temp_file}
+        bcftools filter --include 'COUNT(GT="het")=0 || (GT="het" & ((TYPE="snp" & (FORMAT/AD[*:1] / FORMAT/AD[*:0]) > 0.15) | (TYPE="indel" & (FORMAT/AD[*:1] / FORMAT/AD[*:0]) > 0.20)))' -O z -o {output} {params.temp_file}
+        rm {params.temp_file}
+        """
+
+
+
+
+
+# Call SNP and INDELs for all samples with DeepVariants. Case dependent if patient is male or female!
+rule deep_variant:
+    input:
+        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        inp2 = os.path.join(result_dir,"sex_dir/{sample}.txt"),
+    output:
+        out1 = os.path.join(variant_calling_deepvariant_dir,"{sample}.deepvariant.vcf.gz"),
+        out2 = os.path.join(variant_calling_deepvariant_dir,"{sample}.deepvariant.g.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 20 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 155000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+        partition = 'epyc',
+    singularity:
+        os.path.join(script_sif,"deepvariant.sif")
+    params:
+        out_prefix = "{sample}",
+        sample_number = len(samples),
+        sample_dir = os.path.join(variant_calling_CNV_GATK,"ploidy-calls"),
+        tmp_dir = os.path.join(tmp_dir,"{sample}"),
+        ref_fasta = ref_fasta,
+        log_dir = os.path.join(log_dir,"deepvariant/{sample}"),
+        vcf = os.path.join(variant_calling_deepvariant_dir,"{sample}.deepvariant.vcf"),
+        g_vcf = os.path.join(variant_calling_deepvariant_dir,"{sample}.deepvariant.g.vcf"),
+        par_regions = os.path.join(ref_dir,"GRCh38_PAR.bed"),
+    shell:
+        """
+        for ((i = 0; i < {params.sample_number}; i++)); do
+            sample_name=$(cat "{params.sample_dir}/SAMPLE_$i/sample_name.txt");
+            if [[ $sample_name == *{params.out_prefix}_* ]]; then
+                number=$(grep -m 1 'chrY' {params.sample_dir}/SAMPLE_$i/contig_ploidy.tsv | cut -f 2)
+                if (($number>0)); then
+                    /opt/deepvariant/bin/run_deepvariant --model_type=WGS --ref {params.ref_fasta} --reads {input.inp1} --output_vcf {params.vcf} --output_gvcf {params.g_vcf} --num_shards {threads} --logging_dir {params.tmp_dir} --sample_name {params.out_prefix} --test_tmpdir {params.tmp_dir} --intermediate_results_dir {params.tmp_dir} --logging_dir {params.log_dir} --haploid_contigs="chrX,chrY" --par_regions_bed {params.par_regions}
+                    bgzip -@ {threads} {params.vcf}
+                    bgzip -@ {threads} {params.g_vcf}
+                else 
+                    /opt/deepvariant/bin/run_deepvariant --model_type=WGS --ref {params.ref_fasta} --reads {input.inp1} --output_vcf {params.vcf} --output_gvcf {params.g_vcf} --num_shards {threads} --logging_dir {params.tmp_dir} --sample_name {params.out_prefix} --test_tmpdir {params.tmp_dir} --intermediate_results_dir {params.tmp_dir} --logging_dir {params.log_dir}
+                    bgzip -@ {threads} {params.vcf}
+                    bgzip -@ {threads} {params.g_vcf}
+                fi
+            fi
+        done
+        """
+
+
+# Merge DeepVariant vcf files into a joint cohort file.
+rule merge_intersected_SNP_deepvariant_vcf_files:
+    input:
+        expand(os.path.join(variant_calling_deepvariant_dir,"{sample}.deepvariant.g.vcf.gz"),sample=samples),
+    output:
+        os.path.join(variant_calling_deepvariant_dir,"cohort.SNP.bcf")
+    threads: lambda wildcards, attempt: ( 30 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (100000 + 10000 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"glnexus.sif")
+    params:
+        input_files = lambda wildcards, input, output: " ".join([i for i in input]),
+    shell:
+        """
+        /usr/local/bin/glnexus_cli \
+        --config DeepVariantWGS \
+        {params.input_files} > {output}
+        rm -r GLnexus.DB
+        """
+
+# Convert bcf to vcf and compress cohort SNP file
+rule postprocess_SNP_deepvariant_cohort_file:
+    input:
+        os.path.join(variant_calling_deepvariant_dir,"cohort.SNP.bcf")
+    output:
+       os.path.join(variant_calling_deepvariant_dir,"cohort.SNP.vcf.gz")
+    threads: lambda wildcards, attempt: ( 30 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (100000 + 5000 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bcftools view {input} | bgzip -@ {threads} -c > {output}
+        tabix -p vcf {output}
+        rm {input}
+        """
+
+
+
+
+
+
+
+
+
+rule normalize_cohort_deepvariant:
+    input:
+        os.path.join(variant_calling_deepvariant_dir,"cohort.SNP.vcf.gz"),
+    output:
+        os.path.join(variant_calling_deepvariant_dir,"cohort.SNP_norm.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    params:
+        ref_fasta = ref_fasta,
+    shell:
+        """
+        bcftools view --include 'COUNT(GT="alt") > 0' --output-type v  {input} | bcftools norm -m-both -f {params.ref_fasta} --output-type z --output {output}
+        """
+
+rule QC_cohort_deepvariant:
+    input:
+        os.path.join(variant_calling_deepvariant_dir,"cohort.SNP_norm.vcf.gz"),
+    output:
+        os.path.join(variant_calling_deepvariant_dir,"cohort.SNP_QC_norm.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    params:
+        temp_file = os.path.join(variant_calling_deepvariant_dir,"cohort.SNP_QC_1_von_2.vcf.gz"),
+    shell:
+        """
+        bcftools +fill-tags --output-type v {input} -- --tags TYPE | bcftools filter --include '(TYPE="snp" & FORMAT/DP > 7) | (TYPE="indel" & FORMAT/DP > 10)' -O z -o {params.temp_file}
+        bcftools filter --include 'COUNT(GT="het")=0 || (GT="het" & ((TYPE="snp" & (FORMAT/AD[*:1] / FORMAT/AD[*:0]) > 0.15) | (TYPE="indel" & (FORMAT/AD[*:1] / FORMAT/AD[*:0]) > 0.20)))' -O z -o {output} {params.temp_file}
+        rm {params.temp_file}
+        """

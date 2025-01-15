@@ -1,0 +1,117 @@
+# Run ExpansionHunter
+rule STR:
+    input:
+        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        inp2 = os.path.join(result_dir,"sarek.done.txt"),
+        inp3 = os.path.join(result_dir,"sex_dir/{sample}.txt"),
+    output:
+        out1 = os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}.vcf"),
+        out2 = os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}_realigned.bam"),
+        out3 = os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}.json"),
+        out4 = directory(os.path.join(result_dir,"variant_calling/STR/{sample}")),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 3000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+    singularity:
+        os.path.join(script_sif,"expansion-hunter.sif")
+    params:
+        out_prefix = "{wildcards.sample}",
+        ref_fasta = ref_fasta,
+        variant_catalog = variant_catalog,
+        sample_number = len(samples),
+        sample_dir = os.path.join(variant_calling_CNV_GATK,"ploidy-calls"),
+        out_dir = directory(os.path.join(result_dir,"variant_calling/STR/")),
+    shell:
+        """
+        for ((i = 0; i < {params.sample_number}; i++)); do
+            sample_name_2=$(cat "{params.sample_dir}/SAMPLE_$i/sample_name.txt");
+            sample_name=$(echo "$sample_name_2" | cut -d'_' -f1-2 | xargs)
+            if [[ "$sample_name" == *"{wildcards.sample}"* ]]; then
+                number=$(grep -m 1 'chrY' {params.sample_dir}/SAMPLE_$i/contig_ploidy.tsv | cut -f 2)
+                if (($number>0)); then
+                    sex="male"
+                else 
+                    sex="female"
+                fi
+            fi
+        done
+        mkdir -m 777 -p {params.out_dir}
+        mkdir -m 777 -p {output.out4}
+        ExpansionHunter --reads {input.inp1} --reference {params.ref_fasta} --variant-catalog  {params.variant_catalog} --output-prefix {wildcards.sample} --sex $sex --threads {threads}
+        mv {wildcards.sample}_realigned.bam {wildcards.sample}.vcf {wildcards.sample}.json {output.out4}
+        """
+
+#In egypt reference das: --> es wird anders geschnitten?
+#sample_name=$(echo $sample_name_2 | cut -d'_' -f1-2);
+#            if [[ $sample_name == {params.out_prefix} ]]; then
+#statt das:
+#if [[ $sample_name == *{params.out_prefix}_* ]]; then
+
+
+
+# Sorting and indexing of bam and vcf files. Necessary for visualization of STRs with REViewer! Executable in scripts_setup folder!
+rule STR_2:
+    input:
+        inp1 = os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}.vcf"),
+        inp2 = os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}_realigned.bam"),
+        inp3 = os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}.json"),
+    output:
+        out2 = os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}_realigned_sorted.bam"),
+        out3 = os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 180 * attempt ),
+    singularity:
+        os.path.join(script_sif,"samtools.sif")
+    shell:
+        """
+        samtools sort -o {output.out2} {input.inp2}
+        samtools index {output.out2}
+        rm {input.inp2}
+        bgzip -@ {threads} {input.inp1}
+        """
+
+# Merging of vcf files for joint jupyter analysis
+rule STR_3:
+    input:
+        vcf = expand(os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}.vcf.gz"),sample = samples),
+        checkpoint = expand(os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}_realigned_sorted.bam"),sample = samples),
+    output:
+        os.path.join(result_dir,"variant_calling/merged_STR.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bcftools merge -m all -O z -o {output} {input.vcf}
+        """
+
+
+# Run ExpansionHunter_denovoo
+rule STR_denovo:
+    input:
+        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        inp2 = os.path.join(result_dir,"sarek.done.txt"),
+    output:
+        os.path.join(result_dir,"variant_calling/STR/denovo/{sample}.str_profile.json"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+    singularity:
+        os.path.join(script_sif,"expansion-hunter-denovo_0.9.0.sif")
+    params:
+        ref_fasta = ref_fasta,
+        out_dir = os.path.join(result_dir,"variant_calling/STR/denovo/{sample}"),
+        out_dir_2 = directory(os.path.join(result_dir,"variant_calling/STR/denovo/")),
+    shell:
+        """
+        mkdir -p {params.out_dir_2}
+        /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/build/ExpansionHunterDenovo profile --reads {input.inp1} --reference {params.ref_fasta} --output-prefix {params.out_dir} --min-anchor-mapq 50 --max-irr-mapq 40
+        """

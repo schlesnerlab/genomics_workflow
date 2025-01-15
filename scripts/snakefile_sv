@@ -1,0 +1,289 @@
+# Germline SV calling using delly for every sample
+rule SV_calling:
+    input:
+        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        inp2 = os.path.join(result_dir,"sarek.done.txt"),
+    output:
+        os.path.join(result_dir,"variant_calling/SV/delly/{sample}.bcf"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 840 * attempt ),
+    singularity:
+        os.path.join(script_sif,"delly.sif")
+    params:
+        ref_fasta = ref_fasta,
+        SV_path = os.path.join(result_dir,"variant_calling/SV"),
+    shell:
+        """
+        mkdir -m 777 -p {params.SV_path}
+        delly call -g {params.ref_fasta} -o {output} {input.inp1}
+        """
+
+# Mergs sites into unified list
+rule merge_SV:
+    input:
+        expand(os.path.join(result_dir,"variant_calling/SV/delly/{sample}.bcf"),sample = samples),
+    output:
+        os.path.join(result_dir,"variant_calling/SV/delly/SVsites.bcf"),
+    threads: lambda wildcards, attempt: ( 4 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 450 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"delly.sif")
+    shell:
+        """
+        delly merge -o {output} {input}
+        """
+
+# Genotype merged SV across all samples
+rule genotyping_SV:
+    input:
+        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        inp2 = os.path.join(result_dir,"variant_calling/SV/delly/SVsites.bcf"),
+    output:
+        os.path.join(result_dir,"variant_calling/SV/delly/{sample}.geno.bcf"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 240 * attempt ),
+    singularity:
+        os.path.join(script_sif,"delly.sif")
+    params:
+        ref_fasta = ref_fasta,  
+    shell:
+        """
+        delly call -g {params.ref_fasta} -v {input.inp2} -o {output} {input.inp1}
+        """
+
+
+
+
+
+# Start with second CNV caller gridss
+rule gridss_preprocess:
+    input:
+        os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+    output:
+        bam = os.path.join(result_dir,"gridss_work/{sample}.gridss/{sample}.recal.cram.gridss.working/{sample}.recal.cram.sv.bam"),
+        csi = os.path.join(result_dir,"gridss_work/{sample}.gridss/{sample}.recal.cram.gridss.working/{sample}.recal.cram.sv.bam.csi"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 2000 * attempt ),
+    singularity:
+        os.path.join(script_sif,"gridss.sif")
+    params:
+        ref_fasta = os.path.join(ref_dir,"Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta_gridss/Homo_sapiens_assembly38.fasta"),
+        blacklist = os.path.join(ref_dir,"GRCh38_unified_blacklist.bed"),
+        tmp_dir = os.path.join(result_dir,"gridss_work/{sample}.gridss"), # this is the work dir where final data are written to!
+    shell:
+        """
+        gridss -r {params.ref_fasta} -s preprocess -t {threads} -w {params.tmp_dir} --skipsoftcliprealignment --blacklist {params.blacklist} {input}
+        """
+
+rule gridss_assembly:
+    input:
+        cram = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        bam = os.path.join(result_dir,"gridss_work/{sample}.gridss/{sample}.recal.cram.gridss.working/{sample}.recal.cram.sv.bam"),
+        csi = os.path.join(result_dir,"gridss_work/{sample}.gridss/{sample}.recal.cram.gridss.working/{sample}.recal.cram.sv.bam.csi"),
+    output:
+        os.path.join(result_dir,"variant_calling/SV/gridss/{sample}.assembly.bam"),
+    threads: lambda wildcards, attempt: ( 8 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 60000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 480 * attempt ),
+    singularity:
+        os.path.join(script_sif,"gridss.sif")
+    params:
+        ref_fasta = os.path.join(ref_dir,"Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta_gridss/Homo_sapiens_assembly38.fasta"),
+        blacklist = os.path.join(ref_dir,"GRCh38_unified_blacklist.bed"),
+        tmp_dir = os.path.join(result_dir,"gridss_work/{sample}.gridss"),
+    shell:
+        """
+        gridss -r {params.ref_fasta} -a {output} -s assemble -t {threads} -w {params.tmp_dir} --skipsoftcliprealignment --blacklist {params.blacklist} {input.cram}
+        """
+
+
+rule gridss_calling:
+    input:
+        cram = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        assembly = os.path.join(result_dir,"variant_calling/SV/gridss/{sample}.assembly.bam"),
+    output:
+        os.path.join(result_dir,"variant_calling/SV/gridss/{sample}_filtered.vcf"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 31000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 480 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gridss.sif")
+    params:
+        ref_fasta = os.path.join(ref_dir,"Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta_gridss/Homo_sapiens_assembly38.fasta"),
+        blacklist = os.path.join(ref_dir,"GRCh38_unified_blacklist.bed"),
+        tmp_dir = os.path.join(result_dir,"gridss_work/{sample}.gridss"),
+        not_filtered = os.path.join(result_dir,"variant_calling/SV/gridss/{sample}.vcf"),
+        filtered = os.path.join(result_dir,"variant_calling/SV/gridss/{sample}_filtered.vcf"),
+    shell:
+        """
+        gridss -r {params.ref_fasta} -a {input.assembly} -s assemble,call -t {threads} -w {params.tmp_dir} --skipsoftcliprealignment --blacklist {params.blacklist} -o {params.not_filtered} {input.cram}
+        awk -F'\t' '$1 ~ /^#/ || ($6 > 500)' {params.not_filtered} > {params.filtered}
+        #gzip {params.filtered}
+        rm {params.not_filtered}
+        rm -r {params.tmp_dir}
+        """
+
+# Extract delly header and change bcf to vcf file
+rule extract_delly_header:
+    input:
+        os.path.join(result_dir,"variant_calling/SV/delly/{sample}.geno.bcf"),
+    output:
+        delly_header = os.path.join(result_dir,"variant_calling/SV/delly/{sample}.tsv"),
+        vcf = os.path.join(result_dir,"variant_calling/SV/delly/{sample}.geno.vcf"),
+        bed = os.path.join(result_dir,"variant_calling/SV/delly/{sample}.geno.bed"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bcftools view {input} | grep '^#' > {output.delly_header}
+        bcftools view {input} > {output.vcf}
+        bcftools view {output.vcf} | awk 'BEGIN {{OFS="\t"}} /^#/ {{next}} {{split($8, a, "END="); split(a[2], b, ";");$0 = $1 OFS $2 OFS b[1] OFS $3 OFS $4 OFS $5 OFS $6 OFS $7 OFS $8 OFS $9 OFS $10; print}}' > {output.bed}
+        """
+
+
+rule adapt_vcf_to_bed_SV:
+    input:
+        gridss = os.path.join(result_dir,"variant_calling/SV/gridss/{sample}_filtered.vcf"),
+    output:
+        gridss = os.path.join(result_dir,"variant_calling/SV/gridss/{sample}.bed"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    params:
+        gridss_py = os.path.join(script_sif,"change_gridss_columns.py"),
+    shell:
+        """
+        python {params.gridss_py} {input.gridss} {output.gridss}
+        """
+
+rule compress_SV_gridss_files:
+    input:
+        vcf = os.path.join(result_dir,"variant_calling/SV/gridss/{sample}_filtered.vcf"),
+        bed = os.path.join(result_dir,"variant_calling/SV/gridss/{sample}.bed"),
+    output:
+        os.path.join(result_dir,"variant_calling/SV/gridss/{sample}_filtered.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bgzip -@ {threads} {input.vcf}
+        """
+
+
+rule intersect_SV_files:
+    input:
+        gridss = os.path.join(result_dir,"variant_calling/SV/gridss/{sample}.bed"),
+        delly = os.path.join(result_dir,"variant_calling/SV/delly/{sample}.geno.bed"),
+        delly_header = os.path.join(result_dir,"variant_calling/SV/delly/{sample}.tsv"),
+        compression_done = os.path.join(result_dir,"variant_calling/SV/gridss/{sample}_filtered.vcf.gz"),
+    output:
+        os.path.join(result_dir,"variant_calling/SV/gridss_delly_intersected/{sample}.vcf"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 37000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bedtools.sif")
+    shell:
+        """
+        cat {input.delly_header} > {output}
+        bedtools intersect -wa -a {input.delly} -b {input.gridss} | awk 'BEGIN {{OFS="\t"}} {{ $3=""; gsub(/\t\t/, "\t"); print }}' | uniq >> {output}
+        rm {input.gridss} {input.delly} {input.delly_header}
+        """
+
+rule compress_vcf_intersected_SV_files:
+    input:
+        os.path.join(result_dir,"variant_calling/SV/gridss_delly_intersected/{sample}.vcf"),
+    output:
+        os.path.join(result_dir,"variant_calling/SV/gridss_delly_intersected/{sample}.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bgzip -@ {threads} {input}
+        """
+
+
+# Index vcf files
+rule index_intersected_SV_files:
+    input:
+        os.path.join(result_dir,"variant_calling/SV/gridss_delly_intersected/{sample}.vcf.gz"),
+    output:
+        os.path.join(result_dir,"variant_calling/SV/gridss_delly_intersected/{sample}.vcf.gz.tbi"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 120 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        tabix -p vcf {input}
+        """
+
+# Merge all genotyped samples:
+rule merge_genotyped_SV:
+    input:
+        vcf = expand(os.path.join(result_dir,"variant_calling/SV/gridss_delly_intersected/{sample}.vcf.gz"),sample = samples),
+        tbi = expand(os.path.join(result_dir,"variant_calling/SV/gridss_delly_intersected/{sample}.vcf.gz.tbi"),sample = samples),
+    output:
+        out1 = os.path.join(result_dir,"variant_calling/SV/SV_merged.bcf"),
+        out2 = os.path.join(result_dir,"variant_calling/SV/SV_merged.bcf.csi"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bcftools merge -m id -O b -o {output.out1} {input.vcf}
+        bcftools index {output.out1}
+        """
+
+
+# Transform bcf file to vcf.gz, because VEP throws error
+rule SV_bcf_to_vcf:
+    input:
+        os.path.join(result_dir,"variant_calling/SV/SV_merged.bcf"),
+    output:
+        out1 = os.path.join(result_dir,"variant_calling/SV/SV_germline.vcf.gz"),
+        out2 = os.path.join(result_dir,"variant_calling/SV/SV_germline.vcf.gz.tbi"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 100 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bcftools view -Oz -o {output.out1} {input}
+        tabix -p vcf {output.out1}
+        """

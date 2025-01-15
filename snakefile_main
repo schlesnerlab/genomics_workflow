@@ -1,0 +1,196 @@
+# Import packages
+import os
+import pandas as pd
+import math
+
+
+def get_resources(rule_name):
+    return config["resources"].get(rule_name, {})
+
+# Define config file
+configfile: "./scripts/config.yaml"
+
+
+os.environ['APPTAINER_CACHEDIR'] = config["cache_and_temp"]
+os.environ['TMPDIR'] = config["cache_and_temp"]
+os.environ['APPTAINER_TMPDIR'] = config["cache_and_temp"]
+os.environ['JAVA_OPTS'] = '-Xms1024m -Xmx4096m'
+
+# Pass environment variables to the container
+envvars:
+    "TMPDIR",
+    "APPTAINER_TMPDIR",
+    "APPTAINER_CACHEDIR",
+    "JAVA_OPTS",
+
+
+# Workdirectory
+workdir = config["absolute_path_to_workdir"]
+# Directory to store results
+result_dir = f"{workdir}/results_{config['case_or_control']}"
+
+# Path of input csv file for nf-core/sarek
+input_sample_sheet = config["sample_file"]
+
+high_memory_queue = config["high_memory_queue"]
+
+# SIF-files and script folder
+script_sif = "./scripts"
+
+container = "./container"
+
+
+
+##### VARIABLES DEPENDEND ON THE GENOME WHICH IS USED
+# Directory to reference files (inside container):
+ref_dir = config["ref_dir_gatk"]
+
+ref_fasta = os.path.join(ref_dir, config["ref_fasta"])
+ref_dict = os.path.join(ref_dir, config["ref_dict"])
+intervals_list = os.path.join(ref_dir, config["intervals_list"])
+intervals_list_dir = os.path.join(ref_dir, config["intervals_list_dir"])
+number_of_interval_lists = config["number_of_interval_lists"]
+intervals_bed = os.path.join(ref_dir, config["intervals_bed"])
+dbsnp_dir = os.path.join(ref_dir, config["dbsnp_dir"])
+snps_1000G_dir = os.path.join(ref_dir, config["snps_1000G_dir"])
+snps_hapmap_dir = os.path.join(ref_dir, config["snps_hapmap_dir"])
+snps_omni_1000G_dir = os.path.join(ref_dir, config["snps_omni_1000G_dir"])
+indel_mill_1000G_dir = os.path.join(ref_dir, config["indel_mill_1000G_dir"])
+indel_hg38_dir = os.path.join(ref_dir, config["indel_hg38_dir"])
+cpp_table = config["cpp_table"]
+mappability_map =  config["mappability_map"]
+variant_catalog = config["variant_catalog"]
+
+
+
+##### FIXED VARIABLES
+with open(input_sample_sheet) as f:
+    samples = [line.strip() for line in f.readlines()]
+
+n_samples = len(samples)
+
+# Path to recalibrated cram files
+input_file_directory = "./raw_data"
+alignment_format = config["alignment_format"]
+
+# Directory to store haplotypecaller results
+variant_calling_haplotypecaller_dir = os.path.join(result_dir,"variant_calling/SNP/haplotypecaller")
+# Directory to store DeepVariant results
+variant_calling_deepvariant_dir = os.path.join(result_dir,"variant_calling/SNP/deepvariant")
+# Directory to CNV delly calls
+variant_calling_CNV_delly = os.path.join(result_dir,"variant_calling/CNV/delly")
+# Directory to CNV GATK calls
+variant_calling_CNV_GATK = os.path.join(result_dir,"variant_calling/CNV/GATK")
+# Directory for log-files
+log_dir = "./logs"
+
+# Number of lists over which to scatter during CNV calling
+scattered_lists = config["scattered_lists"]
+
+# Directory for tmp-files
+tmp_dir = os.environ["TMPDIR"]
+
+
+
+# RULES
+localrules: all, queue, mapping, map_index_to_sample, compress_vcf_intersected_CNV_files, compress_SV_gridss_files, compress_vcf_intersected_SV_files, compress_SNP_ALS_vcf, compress_SNP_ALS_deepvariant_vcf, stupid
+
+# Angabe der files, die am Ende des Workflows erzeugt wurden
+# If to run the whole pipeline:
+
+rule all:
+    input:
+        os.path.join(result_dir,"variant_calling/GATK_VEP_SNPs_INDELs_ALS_intersected_QC_norm.vcf"),
+        os.path.join(result_dir,"variant_calling/deepvariant_VEP_SNPs_INDELs_ALS_intersected_QC_norm.vcf"),
+        os.path.join(result_dir,"variant_calling/merged_STR.vcf.gz"),
+        os.path.join(result_dir,"relatedness.relatedness2"), # uncomment, if you want to check relationship status between individuals
+        os.path.join(result_dir,"ncRNA/done.txt"),
+        expand(os.path.join(result_dir,"variant_calling/STR/denovo/{sample}.str_profile.json"),sample=samples),
+        expand(os.path.join(variant_calling_CNV_GATK,"VCFfiles/{sample}-segments.vcf.gz"),sample=samples),
+        os.path.join(result_dir,"variant_calling/CNV/CNV_germline.vcf.gz"),
+        os.path.join(result_dir,"variant_calling/SV/SV_germline.vcf.gz"),
+
+
+
+# SECTION 1: SNPs AND INDELs
+
+include: "./scripts/snakefile_snp_indel"
+
+
+# SECTION 2: CNVs (delly & GATK)
+
+include: "./scripts/snakefile_cnv"
+
+
+
+# SECTION 3: SVs
+
+include: "./scripts/snakefile_sv"
+
+
+
+# SECTION 4: ShortTandemRepeats (STRs)
+
+include: "./scripts/snakefile_strs"
+
+    
+
+# SECTION 5: Check relatedness between individuals
+
+
+# If you want to check the relatedness between individuals, the following rules creates relationship scores
+rule check_relatedness:
+    input:
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final.vcf.gz"),
+    output:
+        os.path.join(result_dir,"relatedness.relatedness2"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 20 * n_samples * attempt ),
+    singularity:
+        os.path.join(script_sif,"vcftools.sif")
+    params:
+        outdir = os.path.join(result_dir,"relatedness")
+    shell:
+        """
+        vcftools --relatedness2 --gzvcf {input} --out {params.outdir}
+        """
+
+
+
+
+
+# SECTION 6: ncRNA
+
+rule ncRNA:
+    input:
+        snvs_deepvariant = os.path.join(variant_calling_deepvariant_dir,"cohort.SNP.vcf.gz"),
+        snvs_gatk = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final.vcf.gz"),
+        cnvs = os.path.join(result_dir,"variant_calling/CNV/CNV_germline.vcf.gz"),
+        svs = os.path.join(result_dir,"variant_calling/SV/SV_germline.vcf.gz"),
+    output:
+        os.path.join(result_dir,"ncRNA/done.txt"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 16000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 360 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bedtools.sif")
+    params:
+        ncRNA_dir = os.path.join(result_dir,"ncRNA"),
+        RNA_bed = os.path.join(ref_dir,"rna_central_GRCh38.bed.gz"),
+        snv_deepvariant_output = os.path.join(result_dir,"ncRNA/SNP_ncRNA_deepvariant.vcf.gz"),
+        snv_gatk_output = os.path.join(result_dir,"ncRNA/SNP_ncRNA_gatk.vcf.gz"),
+        cnv_output = os.path.join(result_dir,"ncRNA/CNV_ncRNA.vcf.gz"),
+        sv_output = os.path.join(result_dir,"ncRNA/SV_ncRNA.vcf.gz"),
+    shell:
+        """
+        mkdir -m 777 -p {params.ncRNA_dir}
+        bedtools intersect -wa -header -a {input.snvs_deepvariant} -b {params.RNA_bed} | gzip > {params.snv_deepvariant_output}
+        bedtools intersect -wa -header -a {input.snvs_gatk} -b {params.RNA_bed} | gzip > {params.snv_gatk_output}
+        bedtools intersect -wa -header -a {input.cnvs} -b {params.RNA_bed} | gzip > {params.cnv_output}
+        bedtools intersect -wa -header -a {input.svs} -b {params.RNA_bed} | gzip > {params.sv_output}
+        touch {output}
+        """
+

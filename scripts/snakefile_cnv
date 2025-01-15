@@ -1,0 +1,536 @@
+# CNV Workflow for WGS data. Comments for the processing of WES data will be given. Software used: gatkCNV, delly
+
+# Preprocess the reference fasta int interval_lists
+rule CNV_Intervals_cohort_case:
+    input:
+        ref_fasta,
+    output:
+        os.path.join(variant_calling_CNV_GATK,"targets.preprocessed.interval_list"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        gatk PreprocessIntervals \
+        -R {input} \
+        -O {output} \
+        -imr OVERLAPPING_ONLY \
+        --padding 0 \
+        --bin-length 1000 \
+        --tmp-dir {params.tmp_dir}
+        """
+# for exome processing: add -L targets.interval_list (exome capture target list, not provided with the workflow), set bin-length to 0 and set padding to 250
+# -imr stands for interval merging rule
+
+# Count reads per interval
+rule CNV_Readcounts_cohort_case:
+    input:
+        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        inp2 = os.path.join(variant_calling_CNV_GATK,"targets.preprocessed.interval_list"),
+        inp3 = os.path.join(result_dir,"sarek.done.txt"),
+    output:
+        os.path.join(variant_calling_CNV_GATK,"{sample}.HDF5"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 480 * attempt ),
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        ref_fasta = ref_fasta,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        gatk CollectReadCounts \
+        -L {input.inp2} \
+        -R {params.ref_fasta} \
+        -imr OVERLAPPING_ONLY \
+        -I {input.inp1} \
+        -O {output} \
+        --tmp-dir {params.tmp_dir}
+        """        
+# Default output is in HDF5 format for better downstream processing. Change to --format TSV if wanted. Furthermore, all reads which have a MQ <10 are excluded. Change threshold via --minimum-mapping-quality
+
+# Annotation and Filtering of Intervals (next two rules) is relevant for COHORT MODE, optional but recommended, irrelevant for single sample mode
+# Valueable especially for exome sequencing or genomes other than GRCh38
+rule CNV_AnnotateIntervals_optional_cohort:
+    input:
+        os.path.join(variant_calling_CNV_GATK,"targets.preprocessed.interval_list"),
+    output:
+        os.path.join(variant_calling_CNV_GATK,"annotated.interval_list.tsv"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 62000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        ref_fasta = ref_fasta,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        gatk AnnotateIntervals \
+        -L {input} \
+        -R {params.ref_fasta} \
+        -imr OVERLAPPING_ONLY \
+        -O {output} \
+        --tmp-dir {params.tmp_dir}
+        """
+# Additionaly a --mappability-track (recommended. can be downloaded for varying kmer length. https://gatk.broadinstitute.org/hc/en-us/articles/360035531152) and a --segmental-duplication-track (annotation of segmental duplication) can be provided in .bed/.bed.gz format. 
+# Exclusion of intervals can be done by the -XL flag.
+
+# Filter Intervals for cohort mode
+rule CNV_FilterIntervals_optional_cohort:
+    input:
+        inp1 = expand(os.path.join(variant_calling_CNV_GATK,"{sample}.HDF5"),sample = samples),
+        inp2 = os.path.join(variant_calling_CNV_GATK,"annotated.interval_list.tsv"),
+    output:
+        os.path.join(variant_calling_CNV_GATK,"cohort.gcfiltered.interval_list"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (10000 + 200 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 120 * attempt ),
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        preprocessed_interval_list = os.path.join(variant_calling_CNV_GATK,"targets.preprocessed.interval_list"),
+        input_files = lambda wildcards, input, output: " ".join(["-I " + i for i in input.inp1]),
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        gatk FilterIntervals \
+        --annotated-intervals {input.inp2} \
+        -L {params.preprocessed_interval_list} \
+        {params.input_files} \
+        -imr OVERLAPPING_ONLY \
+        -O {output} \
+        --minimum-mappability 0.9 \
+        --minimum-gc-content 0.1 \
+        --maximum-gc-content 0.9 \
+        --maximum-segmental-duplication-content 0.5 \
+        --low-count-filter-count-threshold 5 \
+        --tmp-dir {params.tmp_dir}
+        """
+# exclude intervals by using the -XL flag
+# change --minimum-gc-content and --maximum-gc-content. defaults are 0.1 & 0.9
+# change mappability thresholds by --minimum-mappability and --maximum-mappability. defaults are 0.9 & 1.0
+# change segmental duplication content thresholds by --minimum-segmental-duplication-content and --maximum-segmental-duplication-content. defaults are 0 & 0.5
+# filter low and extrem read counts by: 
+    # --low-count-filter-count-threshold default is 5
+    # --low-count-filter-percentage-of-samples default is 90.0
+    # --extreme-count-filter-minimum-percentile default is 1.0
+    # --extreme-count-filter-maximum-percentile default is 99.0
+    # --extreme-count-filter-percentage-of-samples default is 90.0
+# --> means, that extreme outliers in all samples are discarded
+
+#The tool determines baseline contig ploidies using the total read count per contig. Researchers should consider the impact of this for their data. For example, for the tutorial WGS data, the contribution of the PAR regions to total coverage counts on chrX is small and the tool correctly calls allosomal ploidies. However, consider blacklisting PAR regions for data where the contribution is disporportionate, e.g. targeted panels.
+
+# Determine Ploidy of samples
+rule CNV_DeterminePloidy_cohort:
+    input:
+        inp1 = os.path.join(variant_calling_CNV_GATK,"cohort.gcfiltered.interval_list"),
+        inp2 = expand(os.path.join(variant_calling_CNV_GATK,"{sample}.HDF5"),sample=samples),
+    output:
+        directory(os.path.join(variant_calling_CNV_GATK,"ploidy-calls"))
+    threads: lambda wildcards, attempt: ( 8 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (40000 + 1100 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 1440 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        input_files = lambda wildcards, input, output: " ".join(["-I " + i for i in input.inp2]),
+        cpp_table = cpp_table,
+        out = variant_calling_CNV_GATK,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        gatk DetermineGermlineContigPloidy \
+        -L {input.inp1} \
+        -imr OVERLAPPING_ONLY \
+        {params.input_files} \
+        --contig-ploidy-priors {params.cpp_table} \
+        --output {params.out} \
+        --output-prefix ploidy \
+        --verbosity DEBUG \
+        --tmp-dir {params.tmp_dir}
+        """
+# Directories ploidy-calls and ploidy-model are created. For each sample there is a folder in ploidy calls containing 5 files:
+    # 1. contig_ploidy.tsv notes the ploidy and genotype quality (GQ) of the ploidy call for each contig.
+    # 2. global_read_depth.tsv notes an average depth value and an average ploidy across all the intervals of the sample.
+    # 3. mu_psi_s_log__.tsv captures the posterior mean for all of the modeled parameters.
+    # 4. sample_name.txt contains the readgroup sample (RG SM) name.
+    # 5. std_psi_s_log__.tsv captures the standard deviation for all of the modeled paramters.
+# in the ploidy-model directory the model is built, which can be used for the case mode (single sample)
+
+rule sex_files:
+    input:
+        os.path.join(variant_calling_CNV_GATK,"ploidy-calls")
+    output:
+        expand(os.path.join(result_dir,"sex_dir/{sample}.txt"),sample=samples),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 1000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10 * attempt ),
+        partition = 'epyc',
+    params:
+        target_dir = os.path.join(result_dir,"sex_dir"),
+    shell:
+        """
+        sample_number=$(( $(find {input} -type d | wc -l) - 1 ))
+        target_dir={params.target_dir}
+        mkdir -p $target_dir
+
+        for ((i = 0; i < $sample_number; i++)); do
+            sample_name=$(cat "{input}/SAMPLE_$i/sample_name.txt");
+            sample_name=$(echo "$sample_name" | cut -d'_' -f1)
+            number=$(grep -m 1 'chrY' {input}/SAMPLE_$i/contig_ploidy.tsv | cut -f 2)
+            if (($number>0)); then
+                sex="male"
+            else 
+                sex="female"
+            fi
+            echo $sex > $target_dir/$sample_name.txt
+        done
+        """
+##for egypt samples: sample_name=$(echo "$sample_name" | cut cut -d'_' -f1-2)
+
+# Interval list file manipulation
+rule CNV_IntervalListScatter_cohort:
+    input:
+        os.path.join(variant_calling_CNV_GATK,"cohort.gcfiltered.interval_list"),
+    output:
+        expand(os.path.join(variant_calling_CNV_GATK,"scatter","{lists}","scattered.interval_list"),lists = [f"temp_{i:04d}_of_{scattered_lists}" for i in range(1, scattered_lists+1)]),
+    threads: lambda wildcards, attempt: ( 8 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (40000 + 1100 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 300 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        scatter_dir = os.path.join(variant_calling_CNV_GATK,"scatter"),
+        scattered_lists = scattered_lists,
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        mkdir -m 777 -p {params.scatter_dir}
+        chmod 777 {params.scatter_dir}
+        gatk IntervalListTools \
+        -I {input} \
+        --SUBDIVISION_MODE INTERVAL_COUNT \
+        --SCATTER_COUNT {params.scattered_lists} \
+        -O {params.scatter_dir} \
+        --TMP_DIR {params.tmp_dir}
+        """
+# --SCATTER_CONTENT 100000 --> instead of a fixed number of intervals. Can get very computation intensive  
+
+# Call CNVs on all samples with preprocessed files for each interval list
+rule CNV_GermlineCNVCaller_cohort:
+    input:
+        inp1 = os.path.join(variant_calling_CNV_GATK,"scatter","{lists}","scattered.interval_list"),
+        inp2 = os.path.join(variant_calling_CNV_GATK,"ploidy-calls"),
+        inp3 = expand(os.path.join(variant_calling_CNV_GATK,"{sample}.HDF5"),sample = samples),
+    output:
+        out1 = directory(os.path.join(variant_calling_CNV_GATK,"CohortCNVCalls","{lists}-model")),
+        out2 = directory(os.path.join(variant_calling_CNV_GATK,"CohortCNVCalls","{lists}-calls")),
+        out3 = directory(expand(os.path.join(variant_calling_CNV_GATK,"CohortCNVCalls","{{lists}}-calls","SAMPLE_{index}"),index=range(len(samples)))),
+    threads: lambda wildcards, attempt: ( 16 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (80000 + 2200 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        input_files = lambda wildcards, input, output: " ".join(["-I " + i for i in input.inp3]),
+        annotated_intervals = os.path.join(variant_calling_CNV_GATK,"annotated.interval_list.tsv"),
+        out_dir = directory(os.path.join(variant_calling_CNV_GATK,"CohortCNVCalls")),
+        stripped_path = lambda wildcards, input: os.path.basename(os.path.dirname(input.inp1)),
+        tmp_dir = tmp_dir,
+    shell:
+        """
+        gatk GermlineCNVCaller \
+        --run-mode COHORT \
+        -L {input.inp1} \
+        {params.input_files} \
+        --contig-ploidy-calls {input.inp2} \
+        --annotated-intervals {params.annotated_intervals} \
+        -imr OVERLAPPING_ONLY \
+        --output {params.out_dir} \
+        --output-prefix {params.stripped_path} \
+        --verbosity DEBUG \
+        --enable-bias-factors false \
+        --tmp-dir {params.tmp_dir}
+        """
+# How to increase sensitivity:
+    # first parameters to adjust should be p-alt (defines probability of CNV event), p-active (defines prior probability of common CNV states) and sample-psi-scale (adjust scale of normal sample to sample variance)
+    # class-coherence-length: factor for bin size
+    # cnv-coherence-length: expected length of CNV event. Factor for bin size
+    # interval-psi-scale: scale on what is considered normal noise per interval
+    # log-mean-bias-standard-deviation normal noise in bias factors
+    # depth-correction-tau: precision of read-depth concordance with global depth value
+# enable-bias-factor true for WES data
+
+# Combine all calls for individual lists
+rule CNV_PostprocessCNVCalls_cohort:
+    input:
+        inp1 = expand(os.path.join(variant_calling_CNV_GATK,"CohortCNVCalls","{lists}-model"),lists = [f"temp_{i:04d}_of_{scattered_lists}" for i in range(1, scattered_lists+1)]),
+        inp2 = expand(os.path.join(variant_calling_CNV_GATK,"CohortCNVCalls","{lists}-calls"),lists = [f"temp_{i:04d}_of_{scattered_lists}" for i in range(1, scattered_lists+1)]),
+        inp3 = expand(os.path.join(variant_calling_CNV_GATK,"CohortCNVCalls","{lists}-calls","SAMPLE_{{index}}"),lists = [f"temp_{i:04d}_of_{scattered_lists}" for i in range(1, scattered_lists+1)]),
+    output:
+        out1 = os.path.join(variant_calling_CNV_GATK,"VCFfiles/SAMPLE_{index}-segments.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 20000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"gatk.sif")
+    params:
+        model = lambda wildcards, input, output: " ".join(["--model-shard-path " + i for i in input.inp1]),
+        calls = lambda wildcards, input, output: " ".join(["--calls-shard-path " + i for i in input.inp2]),
+        ref_dict = ref_dict,
+        tmp_dir = tmp_dir,
+        out = directory(os.path.join(variant_calling_CNV_GATK,"VCFfiles")),
+        sample_dir = os.path.join(variant_calling_CNV_GATK,"ploidy-calls"),
+    shell:
+        """
+        mkdir -m 777 -p {params.out}
+        gatk PostprocessGermlineCNVCalls \
+        {params.model} \
+        {params.calls} \
+        --allosomal-contig chrX \
+        --allosomal-contig chrY \
+        --contig-ploidy-calls {params.sample_dir} \
+        --sample-index {wildcards.index} \
+        --output-genotyped-intervals {params.out}/SAMPLE_{wildcards.index}-intervals.vcf.gz \
+        --output-genotyped-segments {params.out}/SAMPLE_{wildcards.index}-segments.vcf.gz \
+        --output-denoised-copy-ratios {params.out}/SAMPLE_{wildcards.index}-denoised_copy_ratios_clustered.tsv \
+        --sequence-dictionary {params.ref_dict} \
+        --tmp-dir {params.tmp_dir}
+        """
+
+rule map_index_to_sample:
+    input:
+        expand(os.path.join(variant_calling_CNV_GATK,"VCFfiles/SAMPLE_{index}-segments.vcf.gz"), index=range(len(samples))),
+    output:
+        expand(os.path.join(variant_calling_CNV_GATK,"VCFfiles/{sample}-segments.vcf.gz"),sample=samples),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    params:
+        sample_number = len(samples),
+        out = directory(os.path.join(variant_calling_CNV_GATK,"VCFfiles")),
+        sample_dir = os.path.join(variant_calling_CNV_GATK,"ploidy-calls"),
+        samples = " ".join(samples),
+    shell:
+        """    
+        for (( i=0; i<{params.sample_number}; i++ )); do
+            sample_name=$(cat {params.sample_dir}/SAMPLE_$i/sample_name.txt)            
+            for sample_list in {params.samples}; do
+                if [[ $sample_name == *"${{sample_list}}_"* ]]; then
+                    mv {params.out}/SAMPLE_$i-denoised_copy_ratios_clustered.tsv {params.out}/${{sample_list}}-denoised_copy_ratios_clustered.tsv
+                    mv {params.out}/SAMPLE_$i-intervals.vcf.gz {params.out}/${{sample_list}}-intervals.vcf.gz
+                    mv {params.out}/SAMPLE_$i-intervals.vcf.gz.tbi {params.out}/${{sample_list}}-intervals.vcf.gz.tbi
+                    mv {params.out}/SAMPLE_$i-segments.vcf.gz.tbi {params.out}/${{sample_list}}-segments.vcf.gz.tbi
+                    mv {params.out}/SAMPLE_$i-segments.vcf.gz {params.out}/${{sample_list}}-segments.vcf.gz
+                fi
+            done         
+        done
+        """
+
+
+
+
+# Call CNVs via delly
+rule CNV_delly_call:
+    input:
+        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        inp2 = os.path.join(result_dir,"variant_calling/SV/delly/{sample}.bcf"),
+    output:
+        os.path.join(variant_calling_CNV_delly,"{sample}.bcf"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 240 * attempt ),
+    singularity:
+        os.path.join(script_sif,"delly.sif")
+    params:
+        ref_fasta = ref_fasta,
+        CNV_path = variant_calling_CNV_delly,
+        map = mappability_map,
+    shell:
+        """
+        mkdir -m 777 -p {params.CNV_path}
+        delly cnv -o {output} -g {params.ref_fasta} -m {params.map} -l {input.inp2} {input.inp1}
+        """
+
+# Merge called CNVs via delly in list
+# -e neans cnvmode, -p means only variants with a PASS filter, -m stands for min CNV size and -n for max CNV size; n and m might be subject to tuning
+rule CNV_delly_merge_calls:
+    input:
+        expand(os.path.join(variant_calling_CNV_delly,"{sample}.bcf"),sample = samples),
+    output:
+        os.path.join(variant_calling_CNV_delly,"CNVsites.bcf"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 240 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"delly.sif")
+    shell:
+        """
+        delly merge -e -p -o {output} -m 50 -n 1000000 {input}
+        """
+
+# Genotyping of individual samples
+rule CNV_delly_genotyping:
+    input:
+        inp1 = os.path.join(variant_calling_CNV_delly,"CNVsites.bcf"),
+        inp2 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+    output:
+        out1 = os.path.join(variant_calling_CNV_delly,"{sample}.geno.bcf"),
+        out2 = os.path.join(variant_calling_CNV_delly,"{sample}.geno.bcf.csi"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(script_sif,"delly.sif")
+    params:
+        ref_fasta = ref_fasta,
+        map = mappability_map,
+    shell:
+        """
+        delly cnv -u -v {input.inp1} -g {params.ref_fasta} -m {params.map} -o {output.out1} {input.inp2}
+        """
+
+
+# Write delly and GATK CNV calls from vcf to bed format for proper intersection
+rule adapt_vcf_to_bed:
+    input:
+        GATK = os.path.join(variant_calling_CNV_GATK,"VCFfiles/{sample}-segments.vcf.gz"),
+        delly = os.path.join(variant_calling_CNV_delly,"{sample}.geno.bcf"),
+        inp3 = os.path.join(variant_calling_CNV_delly,"{sample}.geno.bcf.csi"),
+    output:
+        GATK = os.path.join(variant_calling_CNV_GATK,"VCFfiles/{sample}-segments.bed"),
+        delly = os.path.join(variant_calling_CNV_delly,"{sample}.geno.bed"),
+        delly_header = os.path.join(result_dir,"variant_calling/CNV/GATK_delly_intersected/{sample}.tsv")
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bcftools view {input.delly} | grep '^#' > {output.delly_header}
+        bcftools view {input.delly} | awk 'BEGIN {{OFS="\t"}} /^#/ {{next}} {{split($8, a, "END="); split(a[2], b, ";");$0 = $1 OFS $2 OFS b[1] OFS $3 OFS $4 OFS $5 OFS $6 OFS $7 OFS $8 OFS $9 OFS $10; print}}' > {output.delly} &
+        zcat {input.GATK} | awk 'BEGIN {{OFS="\t"}} /^#/ {{next}} {{split($8, a, "=");$0 = $1 OFS $2 OFS a[2] OFS $3 OFS $4 OFS $5 OFS $6 OFS $7 OFS $8 OFS $9 OFS $10; print}}' > {output.GATK}
+        """
+
+# Perform intersection. Readjust to vcf format of intersected file with delly entries, since those are genotyped and can be merged!
+rule intersect_CNV_files:
+    input:
+        GATK = os.path.join(variant_calling_CNV_GATK,"VCFfiles/{sample}-segments.bed"),
+        delly = os.path.join(variant_calling_CNV_delly,"{sample}.geno.bed"),
+        delly_header = os.path.join(result_dir,"variant_calling/CNV/GATK_delly_intersected/{sample}.tsv")
+    output:
+        os.path.join(result_dir,"variant_calling/CNV/GATK_delly_intersected/{sample}.vcf"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 37000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bedtools.sif")
+    shell:
+        """
+        cat {input.delly_header} > {output}
+        bedtools intersect -wa -a {input.delly} -b {input.GATK} | awk 'BEGIN {{OFS="\t"}} {{ $3=""; gsub(/\t\t/, "\t"); print }}' | uniq >> {output}
+        rm {input.GATK} {input.delly} {input.delly_header}
+        """
+
+rule compress_vcf_intersected_CNV_files:
+    input:
+        os.path.join(result_dir,"variant_calling/CNV/GATK_delly_intersected/{sample}.vcf"),
+    output:
+        os.path.join(result_dir,"variant_calling/CNV/GATK_delly_intersected/{sample}.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bgzip -@ {threads} {input}
+        """
+
+
+# Index vcf files
+rule index_intersected_CNV_files:
+    input:
+        os.path.join(result_dir,"variant_calling/CNV/GATK_delly_intersected/{sample}.vcf.gz"),
+    output:
+        os.path.join(result_dir,"variant_calling/CNV/GATK_delly_intersected/{sample}.vcf.gz.tbi"),
+    threads: lambda wildcards, attempt: ( 2 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 120 * attempt ),
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        tabix -p vcf {input}
+        """
+
+# Merging of intersected and genotyped samples
+rule CNV_merge_genotyped_intersected_samples:
+    input:
+        inp1 = expand(os.path.join(result_dir,"variant_calling/CNV/GATK_delly_intersected/{sample}.vcf.gz"),sample = samples),
+        inp2 = expand(os.path.join(result_dir,"variant_calling/CNV/GATK_delly_intersected/{sample}.vcf.gz.tbi"),sample = samples),
+    output:
+        expand(os.path.join(result_dir,"variant_calling/CNV/CNV_merged.bcf")),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bcftools merge -m id -O b -o {output} {input.inp1}
+        bcftools index {output}
+        """
+
+
+# Transform bcf file to vcf.gz, because MergeVcfs throws error
+rule CNV_delly_bcf_to_vcf:
+    input:
+        os.path.join(result_dir,"variant_calling/CNV/CNV_merged.bcf"),
+    output:
+        out1 = os.path.join(result_dir,"variant_calling/CNV/CNV_germline.vcf.gz"),
+        out2 = os.path.join(result_dir,"variant_calling/CNV/CNV_germline.vcf.gz.tbi"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( (32000 + 700 * n_samples) * attempt ),
+        runtime = lambda wildcards, attempt: ( 120 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(script_sif,"bcftools.sif")
+    shell:
+        """
+        bcftools view -Oz -o {output.out1} {input}
+        tabix -p vcf {output.out1}
+        """
