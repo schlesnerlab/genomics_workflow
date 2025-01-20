@@ -1,0 +1,269 @@
+# Import packages
+import os
+import pandas as pd
+import math
+import glob
+
+# Define config file
+configfile: "./scripts/config_str.yaml"
+
+
+
+
+
+def get_base_name(file_path):
+    base_name = os.path.basename(file_path)
+    while '.' in base_name:
+        base_name = os.path.splitext(base_name)[0]
+    return base_name
+
+
+with open(config["samples_to_exclude"], 'r') as file:
+    # Read all lines and strip the newline character from each line
+    samples_to_exclude = [line.strip() for line in file]
+
+
+
+localrules: manifest,create_bed
+
+
+rule all:
+    input:
+        config["str_out_p"],
+        config["result_outlier"],
+        config["result_case_control"],
+
+
+
+#STR
+
+rule str:
+    output:
+        min = config["str_out_min"],
+        max = config["str_out_max"],
+        only_cases = config["str_only_cases"],
+        p = config["str_out_p"],
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1000 * attempt ),
+    conda: 
+        "./scripts/conda_str.yaml"
+    params:
+        samples_to_exclude = config["samples_to_exclude"],
+        cases = config["str_case_file"],
+        controls = config["str_control_file"],
+        documentation = config["documentation"],
+        reference_file = config["reference_file"],
+    shell:
+        """
+        python ./scripts/str_analysis.py --samples_to_exclude {params.samples_to_exclude} --cases {params.cases} --controls {params.controls} --documentation {params.documentation} --reference_file {params.reference_file} --min {output.min} --max {output.max} --p {output.p} --only_cases {output.only_cases}
+        """
+
+
+
+
+
+
+# STR Denovo
+
+
+bp_around_genes = config["bp_around_genes"]
+# Look genome wide or only in genes and regions around genes specified by bp_around_genes
+only_genes = config["only_genes"] 
+# Decide for locus or motif. If locus=False, motif is automatically true!
+locus = config["locus"]
+
+
+case_directory = config["case_directory"]
+control_directory =  config["control_directory"]
+
+
+case_samples = [get_base_name(file) for file in glob.glob(os.path.join(case_directory, '*.json'))]
+case_samples = [file for file in case_samples if file not in samples_to_exclude]
+control_samples = [get_base_name(file) for file in glob.glob(os.path.join(control_directory, '*.json'))]
+control_samples = [file for file in control_samples if file not in samples_to_exclude]
+
+
+
+        
+
+rule create_bed:
+    output:
+        os.path.join(config["gene_bed_file_extended_folder"],f"{bp_around_genes//1000}kbp_genes.bed"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    params:
+        bed = config["gene_bed_file"],
+        fai = config["fasta_fai_file"],
+        bp_around_genes = bp_around_genes
+    conda:
+        'alsexom'
+    shell:
+        """
+        python ./scripts/create_genes.bed.py {params.bed} {params.fai} {output} {params.bp_around_genes}
+        """
+
+
+rule manifest:
+    input:
+        case = expand(os.path.join(case_directory,"{sample}.str_profile.json"), sample = case_samples),
+        control = expand(os.path.join(control_directory,"{sample}.str_profile.json"), sample = control_samples)
+    output:
+        config["manifest"],
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    shell:
+        """
+        filelist_case=({input.case})
+        filelist_control=({input.control})
+        for file in "${{filelist_case[@]}}"; do
+            base_name=$(basename "$file")
+            base_name_without_extensions="${{base_name%%.*}}"
+            echo -e "${{base_name_without_extensions}}\tcase\t${{file}}" >> {output}
+        done
+        for file in "${{filelist_control[@]}}"; do
+            base_name=$(basename "$file")
+            base_name_without_extensions="${{base_name%%.*}}"
+            echo -e "${{base_name_without_extensions}}\tcontrol\t${{file}}" >> {output}
+        done
+        """
+
+
+rule multisample_STR:
+    input:
+        config["manifest"],
+    output:
+        config["multisample_profile"],
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 180 * attempt ),
+    singularity:
+        os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
+    params:
+        prefix = config["prefix"],
+        fasta = config["fasta_file"],
+    shell:
+        '''
+        /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/build/ExpansionHunterDenovo merge --reference {params.fasta} --manifest {input}  --output-prefix {params.prefix}
+        '''
+
+
+# Next two rules are for comparison between cases and controls
+if locus:
+
+    if only_genes:
+
+        rule casecontrol_locus:
+            input:
+                manifest = config["manifest"],
+                profile = config["multisample_profile"],
+                bed = os.path.join(config["gene_bed_file_extended_folder"],f"{bp_around_genes//1000}kbp_genes.bed"),
+            output:
+                config["str_denovo_case_control"]
+            threads: lambda wildcards, attempt: ( 1 * attempt ),
+            resources: 
+                mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+                runtime = lambda wildcards, attempt: ( 600 * attempt ),
+            singularity:
+                "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+            shell:
+                '''
+                /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output} --target-regions {input.bed}
+                '''
+
+        rule outlier_locus:
+            input: 
+                manifest = config["manifest"],
+                profile = config["multisample_profile"],
+                bed = os.path.join(config["gene_bed_file_extended_folder"],f"{bp_around_genes//1000}kbp_genes.bed"),
+            output:
+                config["str_denovo_outlier"]
+            threads: lambda wildcards, attempt: ( 1 * attempt ),
+            resources: 
+                mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+                runtime = lambda wildcards, attempt: ( 600 * attempt ),
+            singularity:
+                "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+            shell:
+                '''
+                /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output} --target-regions {input.bed}
+                '''
+
+    else:
+
+        rule casecontrol_locus:
+            input:
+                manifest = config["manifest"],
+                profile = config["multisample_profile"]
+            output:
+                config["str_denovo_case_control"]
+            threads: lambda wildcards, attempt: ( 1 * attempt ),
+            resources: 
+                mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+                runtime = lambda wildcards, attempt: ( 600 * attempt ),
+            singularity:
+                "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+            shell:
+                '''
+                /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
+                '''
+        
+        rule outlier_locus:
+            input: 
+                manifest = config["manifest"],
+                profile = config["multisample_profile"],
+            output:
+                config["str_denovo_outlier"]
+            threads: lambda wildcards, attempt: ( 1 * attempt ),
+            resources: 
+                mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+                runtime = lambda wildcards, attempt: ( 600 * attempt ),
+            singularity:
+                "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+            shell:
+                '''
+                /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
+                '''
+
+else:
+
+    rule outlier_motif:
+        input: 
+            manifest = config["manifest"],
+            profile = config["multisample_profile"],
+        output:
+            config["str_denovo_outlier_motif"]
+        threads: lambda wildcards, attempt: ( 1 * attempt ),
+        resources: 
+            mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+            runtime = lambda wildcards, attempt: ( 600 * attempt ),
+        singularity:
+            "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+        shell:
+            '''
+            /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py motif --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
+            '''
+
+    rule casecontrol_motif:
+        input:
+            manifest = config["manifest"],
+            profile = config["multisample_profile"],
+        output:
+            config["str_denovo_case_control_motif"]
+        threads: lambda wildcards, attempt: ( 1 * attempt ),
+        resources: 
+            mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+            runtime = lambda wildcards, attempt: ( 600 * attempt ),
+        singularity:
+            "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+        shell:
+            '''
+            /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py motif --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
+            '''
+

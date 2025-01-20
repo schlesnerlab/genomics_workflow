@@ -1,0 +1,45 @@
+# Specify outlines of analysis
+#------------------------------------------------------------------------------------------------------
+high_memory_queue: "epyc-mem"
+container: "./container"
+
+samples_to_exclude: "path/to/file/with/samples/to/exclude"
+
+
+str_case_file: "./results_case/variant_calling/merged_STR.vcf.gz"
+str_control_file: "./results_control/variant_calling/merged_STR.vcf.gz"
+documentation: "./results/str/documentation.txt"
+reference_file: "./references/str_reference_locus.tsv"
+str_out_min: "./results/str/str_out_min.tsv"
+str_out_max: "./results/str/str_out_max.tsv"
+str_out_p: "./results/str/str_out_p.tsv"
+only_cases: "./results/str/only_cases.tsv"
+
+
+# STR Denovo
+bp_around_genes: 100000
+# Look genome wide or only in genes and regions around genes specified by length_around_genes
+only_genes: True 
+# Decide for locus or motif. If locus=False, motif is automatically true!
+locus: True
+
+
+case_directory: "./results_case/variant_calling/STR/denovo/"
+control_directory:  "./results_control/variant_calling/STR/denovo/"
+result_outlier: "./results/str_denovo/outliers.tsv"
+result_case_control: "./results/str_denovo/case_control.tsv"
+gene_bed_file: "./references/genes.bed"
+gene_bed_file_extended_folder: "./references"
+fasta_file: "./references/hg38.fa"
+fasta_fai_file: "./references/hg38.fa.fai"
+
+manifest: "./results/str_denovo/intermediate/manifest.tsv"
+multisample_profile: "./results/str_denovo/intermediate/multisample_profile.json"
+prefix: "./results/str_denovo/intermediate/str_denovo"
+
+str_denovo_case_control: "./results/str_denovo/case_control.tsv"
+str_denovo_outlier: "./results/str_denovo/outliers.tsv"
+str_denovo_case_control_motif: "./results/str_denovo/case_control_motif.tsv"
+str_denovo_outlier_motif: "./results/str_denovo/outliers_motif.tsv"
+
+#------------------------------------------------------------------------------------------------------

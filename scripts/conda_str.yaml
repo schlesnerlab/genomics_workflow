@@ -1,0 +1,10 @@
+name: python_env
+channels:
+  - conda-forge
+  - bioconda
+
+dependencies:
+  - python=3.9  # Specify a compatible Python version
+  - pandas       # For data manipulation
+  - statsmodels  # For statistical tests
+  - scipy        # For additional statistical functions
