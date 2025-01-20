@@ -8,7 +8,7 @@ def get_resources(rule_name):
     return config["resources"].get(rule_name, {})
 
 # Define config file
-configfile: "./scripts/config.yaml"
+configfile: "./scripts/config_main.yaml"
 
 
 os.environ['APPTAINER_CACHEDIR'] = config["cache_and_temp"]
@@ -100,16 +100,15 @@ localrules: all, queue, mapping, map_index_to_sample, compress_vcf_intersected_C
 
 rule all:
     input:
-        os.path.join(result_dir,"variant_calling/GATK_VEP_SNPs_INDELs_ALS_intersected_QC_norm.vcf"),
-        os.path.join(result_dir,"variant_calling/deepvariant_VEP_SNPs_INDELs_ALS_intersected_QC_norm.vcf"),
+        os.path.join(variant_calling_deepvariant_dir,"cohort.SNP_QC_norm.vcf.gz"),
+        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final_QC_norm.vcf.gz"),
         os.path.join(result_dir,"variant_calling/merged_STR.vcf.gz"),
-        os.path.join(result_dir,"relatedness.relatedness2"), # uncomment, if you want to check relationship status between individuals
-        os.path.join(result_dir,"ncRNA/done.txt"),
         expand(os.path.join(result_dir,"variant_calling/STR/denovo/{sample}.str_profile.json"),sample=samples),
         expand(os.path.join(variant_calling_CNV_GATK,"VCFfiles/{sample}-segments.vcf.gz"),sample=samples),
         os.path.join(result_dir,"variant_calling/CNV/CNV_germline.vcf.gz"),
         os.path.join(result_dir,"variant_calling/SV/SV_germline.vcf.gz"),
-
+        os.path.join(result_dir,"relatedness.relatedness2"), # if you want to check relationship status between individuals
+        os.path.join(result_dir,"ncRNA/done.txt"), # if you want to check ncRNA
 
 
 # SECTION 1: SNPs AND INDELs

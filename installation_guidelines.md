@@ -1,5 +1,7 @@
 raw_data: aligned files (bam/cram) have to be in the format sample_name.bam/cram
 
+GC biased samples have to be calculated by yourself. Not provided. One sample name per line
+
 
 '''
 1. Zu allererst muss miniconda installiert werden; Linux installer file ist hinterlegt (install file in scripts_setup, sonst hier https://docs.conda.io/en/latest/miniconda.html#linux-installers)!
