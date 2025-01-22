@@ -1,0 +1,23 @@
+# Specify outlines of analysis
+#------------------------------------------------------------------------------------------------------
+high_memory_queue: "epyc-mem"
+container: "./container"
+samples_to_exclude: "path/to/file/with/samples/to/exclude"
+
+case_input: "./results_case/variant_calling/CNV/CNV_germline.vcf.gz"
+control_input: "./results_control/variant_calling/CNV/CNV_germline.vcf.gz"
+
+out_dir: "./results/cnv/"
+
+PAR: "/path/to/GRCh38_PAR.bed"
+genes: "/path/to/genes.bed"
+bp_around_genes: 100000
+gnomad_plof: "/path/to/gnomad.v4.0.constraint_metrics.tsv"
+
+case_calls: "./results_case/variant_calling/CNV/GATK/ploidy-calls"
+control_calls: "./results_control/variant_calling/CNV/GATK/ploidy-calls"
+
+coverage_file: "./references/gnomad.genomes.r3.0.1.coverage.summary.tsv.bgz"
+constraint_file: "constraint_z_genome_1kb.qc.download.txt.gz"
+
+#------------------------------------------------------------------------------------------------------

@@ -456,7 +456,6 @@ rule deep_variant:
     resources: 
         mem_mb = lambda wildcards, attempt: ( 155000 * attempt ),
         runtime = lambda wildcards, attempt: ( 1200 * attempt ),
-        partition = 'epyc',
     singularity:
         os.path.join(script_sif,"deepvariant.sif")
     params:

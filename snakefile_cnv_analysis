@@ -1,0 +1,95 @@
+# Import packages
+import os
+import pandas as pd
+import math
+import glob
+
+# Define config file
+configfile: "./scripts/config_cnv.yaml"
+
+
+
+rule all:
+    input:
+        #config["str_out_p"],
+
+
+rule prepare_and_intersect_cnvs:
+    input:
+        case = config["case_input"],
+        control = config["control_input"],
+    output:
+        os.path.join(config["out_dir"],"cnv_intersected_genes.bed.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 360 * attempt ),
+    conda:
+        "./scripts/conda_cnv.yaml"
+    params:
+        outdir = config["out_dir"],
+        PAR = config["PAR"],
+        genes = config["genes"],
+        bp_around_genes = config["bp_around_genes"],
+        gnomad_plof = config["gnomad_plof"],
+    shell:
+        """
+        bash ./scripts/CNV_analysis.sh {input.case} {input.control} {params.outdir} {params.PAR} {params.genes} {params.bp_around_genes} {params.gnomad_plof}
+        """
+
+
+
+rule coverage_file:
+    input:
+        config["coverage_file"],
+    output:
+        os.path.join(config["out_dir"],"genome_blocks.bed.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 31000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+        partition = config["high_memory_queue"],
+    conda:
+        "./scripts/conda_cnv.yaml"
+    params:
+        coverage_file = config["coverage_file"],
+        outdir = config["out_dir"],
+    shell:
+        """
+        gunzip -c {input} | awk 'BEGIN {FS="[: \t]"; OFS="\t"} {print $1, $2, $4}' | gzip > {params.outdir}/genome_coverage.bed.gz
+        python ./scripts/create_genome_blocks.py --coverage_file {params.outdir}/genome_coverage.bed.gz --outfile {params.outdir}/genome_blocks.bed.gz
+        """
+
+
+rule case_control:
+    input:
+        cnv_file = os.path.join(config["out_dir"],"cnv_intersected_genes.bed.gz"),
+        coverage_file = os.path.join(config["out_dir"],"genome_blocks.bed.gz"),
+    output:
+        os.path.join(config["out_dir"],"cnvs_significant_gc.txt"),
+        os.path.join(config["out_dir"],"cnvs_significant_chrX_gc.txt"),
+        os.path.join(config["out_dir"],"cnvs_significant_chrY_gc.txt"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 31000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+        partition = config["high_memory_queue"],
+    conda:
+        "./scripts/conda_cnv.yaml"
+    params:
+        outdir = config["out_dir"],
+        case_calls = config["case_calls"],
+        control_calls = config["control_calls"],
+        samples_to_exclude = config["samples_to_exclude"],
+        constraint_file = config["constraint_file"]
+    shell:
+        """
+        python ./scripts/CNV_analysis_gc.py --folder {params.outdir} --case_calls {params.case_calls} --control_calls {params.control_calls} --samples_to_exclude {params.samples_to_exclude} --coverage {input.coverage_file} --constraint {params.constraint_file}
+        """
+
+python CNV_analysis_gc_only_cases.py --folder $folder --disease $disease
+
+
+
+
+
