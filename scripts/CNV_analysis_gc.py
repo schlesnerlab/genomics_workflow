@@ -8,9 +8,7 @@ import gzip
 import pandas as pd
 import numpy as np
 import statsmodels.stats.multitest as smm
-import scipy.stats as stats
 from scipy.stats import mannwhitneyu
-from scipy.stats import ttest_ind
 from pathlib import Path
 import pyranges as pr
 import argparse
@@ -39,7 +37,7 @@ samples_control = []
 
 
 # Function to process each row of df to add gnomAD_CN
-def process_row(row):
+def process_row_z_score(row):
     # Create a DataFrame for the current row
     row_df = pd.DataFrame({
         'Chromosome': [row['#CHROM']],
@@ -64,6 +62,38 @@ def process_row(row):
         avg_mean_filtered = overlaps_df['z'].mean()
 
     return avg_mean_filtered
+
+
+# Function to process each row of df to add gnomAD_CN
+def process_row_gnomadCN(row):
+    # Create a DataFrame for the current row
+    row_df = pd.DataFrame({
+        'Chromosome': [row['#CHROM']],
+        'Start': [row['POS']],
+        'End': [row['END']]
+    })
+
+    # Create a PyRanges object for the current row
+    row_pyrange = pr.PyRanges(row_df)
+    
+    # Perform the overlap with coverage_pyranges
+    overlaps = row_pyrange.join(coverage_pyranges)
+    
+    # Convert the overlaps to a DataFrame
+    overlaps_df = overlaps.df
+    
+    # Check if there are overlapping intervals
+    if overlaps_df.empty:
+        avg_mean_filtered = 0
+    else:
+        # Calculate the average 'mean' value from overlapping intervals
+        avg_mean_filtered = overlaps_df['mean'].mean()
+    
+    # Calculate the ratio, handling division by zero
+    ratio = avg_mean_filtered / avg_mean if avg_mean != 0 else 0
+
+    return ratio
+
 
 
 # Define a function to adjust the entries according to the specified rules
@@ -137,16 +167,7 @@ def perform_statistical_testing(df, case, control):
         series_case = pd.to_numeric(row[case], errors='raise').dropna()
         series_control = pd.to_numeric(row[control], errors='raise').dropna()
 
-
-        # Test, if values are normal distributed in each row
-        case_normal = stats.kstest(series_case, 'norm')[1] #stat, p = stats.A(series, 'norm')
-        control_normal = stats.kstest(series_control, 'norm')[1]
-
-        # If there is a normal distribution in case and control, perform t-test. Otherwise perform _mann_whitney_u-test
-        if case_normal < 0.05 and control_normal < 0.05:
-            p_values.append(ttest_ind(series_case, series_control)[1])
-        else:
-            p_values.append(mannwhitneyu(series_case, series_control)[1])
+        p_values.append(mannwhitneyu(series_case, series_control)[1])
     
     # After calculating all p-values, adjust for multiple testing
     
@@ -440,42 +461,14 @@ coverage_df = coverage_df[coverage_df['chr'].isin(autosomes)]
 # Calculate the average coverage for normalization
 avg_mean = coverage_df['mean'].mean() # this was calculated once and then not executed again
 
-# Function to process each row of df to add gnomAD_CN
-def process_row(row):
-    # Create a DataFrame for the current row
-    row_df = pd.DataFrame({
-        'Chromosome': [row['#CHROM']],
-        'Start': [row['POS']],
-        'End': [row['END']]
-    })
 
-    # Create a PyRanges object for the current row
-    row_pyrange = pr.PyRanges(row_df)
-    
-    # Perform the overlap with coverage_pyranges
-    overlaps = row_pyrange.join(coverage_pyranges)
-    
-    # Convert the overlaps to a DataFrame
-    overlaps_df = overlaps.df
-    
-    # Check if there are overlapping intervals
-    if overlaps_df.empty:
-        avg_mean_filtered = 0
-    else:
-        # Calculate the average 'mean' value from overlapping intervals
-        avg_mean_filtered = overlaps_df['mean'].mean()
-    
-    # Calculate the ratio, handling division by zero
-    ratio = avg_mean_filtered / avg_mean if avg_mean != 0 else 0
-
-    return ratio
 
 
 coverage_df = coverage_df.rename(columns={'chr': 'Chromosome', 'start': 'Start', 'end': 'End'})
 coverage_pyranges = pr.PyRanges(coverage_df)
 
 # Apply the function to each row of df1 and assign the result to a new column
-df['gnomAD_CN'] = df.apply(process_row, axis=1)
+df['gnomAD_CN'] = df.apply(process_row_gnomadCN, axis=1)
 
 del coverage_df
 del coverage_pyranges
@@ -497,7 +490,7 @@ zscore_df = zscore_df.astype({'chrom': str, 'start': int, 'end': int, 'z': float
 zscore_df = zscore_df.rename(columns={'chrom': 'Chromosome', 'start': 'Start', 'end': 'End'})
 zscore_pyrange = pr.PyRanges(zscore_df)
 # Apply the function to each row of df1 and assign the result to a new column
-df['z_score_constraint'] = df.apply(process_row, axis=1)
+df['z_score_constraint'] = df.apply(process_row_z_score, axis=1)
 
 del zscore_df
 
