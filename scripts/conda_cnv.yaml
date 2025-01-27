@@ -18,3 +18,5 @@ dependencies:
   - subprocess             # Subprocess management (comes with Python base)
   - glob                   # File pattern matching (comes with Python base)
   - os                     # Operating system interface (comes with Python base)
+  - fisher_exact           # From scipy.stats for Fisher's exact test
+  - samtools               # For SAM/BAM file operations

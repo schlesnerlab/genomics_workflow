@@ -17,7 +17,25 @@ gnomad_plof: "/path/to/gnomad.v4.0.constraint_metrics.tsv"
 case_calls: "./results_case/variant_calling/CNV/GATK/ploidy-calls"
 control_calls: "./results_control/variant_calling/CNV/GATK/ploidy-calls"
 
+case_crams: "./results_case/preprocessing/recalibrated/"
+control_crams: "./results_control/preprocessing/recalibrated/"
+
 coverage_file: "./references/gnomad.genomes.r3.0.1.coverage.summary.tsv.bgz"
 constraint_file: "constraint_z_genome_1kb.qc.download.txt.gz"
+
+pLI_treshold: 0.9
+lof_z_score_threshold: 3
+constraint_z_score_threshold: 3
+n_non_reference_min: 5
+
+cov_hom_del: 0.2
+cov_het_del: 0.6
+cov_het_dup: 1.4
+cov_hom_dup: 2.0
+
+gnomad_lower_cov_threshold: 0.9
+gnomad_upper_cov_threshold: 1.1
+
+p_threshold: 0.1
 
 #------------------------------------------------------------------------------------------------------

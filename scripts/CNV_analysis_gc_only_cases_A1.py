@@ -1,0 +1,325 @@
+import gzip
+import pandas as pd
+import numpy as np
+from pathlib import Path
+import argparse
+from scipy.stats import fisher_exact
+import subprocess
+import glob
+import os
+
+
+parser = argparse.ArgumentParser(description='Preprocess CNV file for further analysis')
+parser.add_argument('--folder', type=str, help='Folder where the CNV file is located')
+parser.add_argument('--pLI_treshold', type=float, help='Threshold for pLI values')
+parser.add_argument('--lof_z_score_threshold', type=float, help='Threshold for lof_z_score values')
+parser.add_argument('--constraint_z_score_threshold', type=float, help='Threshold for constraint_z_score values')
+parser.add_argument('--n_non_reference_min', type=int, help='Minimum number of non-reference samples')
+parser.add_argument('--case_calls', type=str, help='Case ploidy calls')
+parser.add_argument('--control_calls', type=str, help='Control ploidy calls')
+parser.add_argument('--case_crams', type=str, help='Case cram directories')
+parser.add_argument('--control_crams', type=str, help='Control cram directories')
+parser.add_argument('--cov_hom_del', type=int, help='Coverage ratio threshold for homozygous deletions')
+parser.add_argument('--cov_het_del', type=int, help='Coverage ratio threshold for heterozygous deletions')
+parser.add_argument('--cov_het_dup', type=int, help='Coverage ratio threshold for heterozygous duplications')
+parser.add_argument('--cov_hom_dup', type=int, help='Coverage ratio threshold for homozygous duplications')
+parser.add_argument('--samples_to_exclude', type=str, help='Critical samples to be excluded from the analysis')
+parser.add_argument('--coverage_file', type=str, help='Coverage file for the genome')
+parser.add_argument('--constraint_file', type=str, help='Constraint file for the genome')
+parser.add_argument('--gnomad_lower_cov_threshold', type=float, help='Lower threshold for gnomAD coverage')
+parser.add_argument('--gnomad_upper_cov_threshold', type=float, help='Upper threshold for gnomAD coverage')
+parser.add_argument('--p_threshold', type=str, help='Threshold for accepting p-values')
+
+
+args = parser.parse_args()
+folder = args.folder
+
+
+
+
+
+
+def run_script_and_get_integers(script_path, *args):
+    result = subprocess.run([script_path] + list(args), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    if result.stdout:
+        mean_cov_value = np.mean(list(map(int, result.stdout.strip().split())))
+        return mean_cov_value
+    else:
+        return None  # handle cases where the script returns no output
+    
+def fisher_exact_test(cases_alt_allele, cases_all_allele, gnomAD_alt_allele, gnomAD_total_allele):
+    table = [
+        [cases_alt_allele, cases_all_allele],
+        [gnomAD_alt_allele, gnomAD_total_allele ]
+    ]
+    # Perform Fisher's Exact Test
+    odds_ratio, p_value = fisher_exact(table, alternative='two-sided')
+
+    return p_value
+    
+
+def calculate_coverage_deviations(row):
+
+    # CASES
+    samples_cases_script = []
+    cov_position_cases = []
+    cov_position2_cases = []
+
+
+    chr = row['cPOS'].split('-')[0]
+    start = row['cPOS'].split('-')[1]
+    end = row['cPOS'].split('-')[2]
+    second_end = int(end) + 1000
+    # Give position which should really be analyzed (so the region, where a deletion / duplication / .. should be)
+    position_script = str(chr+':'+str(start)+'-'+str(end))
+    position_script_2 = str(chr+':'+str(end)+'-'+str(second_end))
+
+    directory_path = args.case_crams
+    dir_names = [name for name in os.listdir(directory_path) if os.path.isdir(os.path.join(directory_path, name))]
+    n_cases = 0
+
+    for sample in dir_names:
+        if sample in critical_samples:
+            continue
+        else:
+            n_cases += 1
+            cram_path = os.path.join(directory_path, sample, sample + '.recal.cram')
+            if os.path.exists(cram_path):
+                args = (position_script, cram_path)
+                future = run_script_and_get_integers(script_path, *args)
+                # Append result. If there is no cov (None), append 0.01 to avoid type error
+                if future is None:
+                    future = 0.01
+                    cov_position_cases.append(future)
+                    # Set default value; first result already shows 0 coverage --> hom DEL
+                    future_2 = 10
+                    cov_position2_cases.append(future_2)
+                else:
+                    cov_position_cases.append(future)
+                    args = (position_script_2, cram_path)
+                    future_2 = run_script_and_get_integers(script_path, *args)
+                # Append result. If there is no cov (None), append 0.1 to avoid division by zero
+                    cov_position2_cases.append(future_2 if future_2 is not None else 0.1)
+                samples_cases_script.append(sample)
+            
+
+    counter_cases = 0
+    results_cases = []
+    deviating_samples_cases = []
+    for a, b, c in zip(cov_position_cases, cov_position2_cases, samples_cases_script):
+        try:  # Ensure we don't divide by zero OR another error occurs
+            result = a / b
+
+
+            if result > cov_het_dup or result < cov_het_del:
+                counter_cases += 1
+                results_cases.append(result)
+                deviating_samples_cases.append(c)
+        except ZeroDivisionError:
+            print(f"Skipping division by zero for index: {c}")
+        except Exception as e:
+            print(f"An unexpected error occurred at index {c}: {e}")
+
+    
+    # CONTROLS
+    file_pattern = os.path.join(args.control_crams, '*/*.recal.cram')
+    files = glob.glob(file_pattern)
+
+    samples_controls_script = []
+    cov_position_controls = []
+    cov_position2_controls = []
+
+    for path in files:
+        sample = os.path.basename(path).split('.')[0]
+
+        if sample in critical_samples:
+            continue
+        else:
+            cram_path = path
+            if os.path.exists(cram_path):
+                args = (position_script, cram_path)
+                future = run_script_and_get_integers(script_path, *args)
+                # Append result. If there is no cov (None), append 0.01 to avoid type error
+                if future is None:
+                    future = 0.01
+                    cov_position_controls.append(future)
+                    # Set default value; first result already shows 0 coverage --> hom DEL
+                    future_2 = 10
+                    cov_position2_controls.append(future_2)
+                else:
+                    cov_position_controls.append(future)
+                    args = (position_script_2, cram_path)
+                    future_2 = run_script_and_get_integers(script_path, *args)
+                # Append result. If there is no cov (None), append 0.1 to avoid division by zero
+                    cov_position2_controls.append(future_2 if future_2 is not None else 0.1)
+                samples_controls_script.append(sample)
+                
+    n_control = len(samples_controls_script)
+    counter1 = 0
+    results1 = []
+    deviating_samples_control = []
+    for a, b, c in zip(cov_position_controls, cov_position2_controls, samples_controls_script):
+        try:  # Ensure we don't divide by zero OR another error occurs
+            result = a / b
+
+
+            if result > cov_het_dup or result < cov_het_del:
+                counter1 += 1
+                results1.append(result)
+                deviating_samples_control.append(c)
+        except ZeroDivisionError:
+                print(f"Skipping division by zero for index: {c}")
+        except Exception as e:
+            print(f"An unexpected error occurred at index {c}: {e}")
+
+    total_allele_control = n_control * 2
+    alt_allele_control_more = len([item for item in results1 if item > cov_het_dup and item < cov_hom_dup]) + 2 * len([item for item in results1 if item >= cov_hom_dup])
+    alt_allele_control_less = len([item for item in results1 if item < cov_het_del and item > cov_hom_del]) + 2 * len([item for item in results1 if item <= cov_hom_del])
+
+
+    alt_allele_cases_more = len([item for item in results_cases if item > cov_het_dup and item < cov_hom_dup]) + 2 * len([item for item in results_cases if item >= cov_hom_dup])
+    alt_allele_cases_less = len([item for item in results_cases if item < cov_het_del and item > cov_hom_del]) + 2 * len([item for item in results_cases if item <= cov_hom_del])
+    total_allele_cases = n_cases * 2
+
+    p_value_cov_increased = fisher_exact_test(alt_allele_cases_more, total_allele_cases, alt_allele_control_more, total_allele_control)
+    p_value_cov_decreased = fisher_exact_test(alt_allele_cases_less, total_allele_cases, alt_allele_control_less, total_allele_control)
+    list_to_return = results_cases
+    deviating_cases = deviating_samples_cases
+
+    return p_value_cov_increased, p_value_cov_decreased, list_to_return, results1, deviating_cases, deviating_samples_control
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# READ IN
+df = pd.read_csv(f'{folder}/save_intermediate_results_df.tsv', sep='\t')
+df_y = pd.read_csv(f'{folder}/save_intermediate_results_df_y.tsv', sep='\t')
+
+
+cnv_file = f"{folder}/cnv_only_cases_PAR_genes.bed.gz"
+root_dirs = [Path(args.case_calls),Path(args.control_calls)]  
+
+
+header_names = []
+samples_cases = []
+
+# Open the file and read line by line
+with gzip.open(cnv_file, 'rt') as file:
+    for line in file:
+        # Check if the line starts with exactly one '#'
+        if line.startswith('#') and not line.startswith('##'):
+            # Add the line to the list, stripping the newline character
+            header_names = line.strip().split('\t')
+
+# Process list to keep only the first part before an underscore
+header_names = [item.split('_')[0] for item in header_names]
+
+for i, item in enumerate(header_names):
+    if i > 9 and i < (len(header_names)-7):
+        samples_cases.append(header_names[i])
+
+with open(args.samples_to_exclude, 'r') as file:
+    critical_samples = [line.strip() for line in file]
+
+columns_to_drop = [col for col in critical_samples if col in df.columns]
+columns_to_drop_y = [col for col in critical_samples if col in df_y.columns]
+
+# get genes to list of strings
+df['gene'] = df['gene'].apply(lambda x: x.replace('[','').replace(']','').replace(' ','').replace('\'','').split(','))
+df_y['gene'] = df_y['gene'].apply(lambda x: x.replace('[','').replace(']','').replace(' ','').replace('\'','').split(','))
+
+# Drop these columns from df_case
+df.drop(columns=columns_to_drop, inplace=True)
+df_y.drop(columns=columns_to_drop_y, inplace=True)
+
+# Reduce samples_cases by the dropped columns
+samples_cases = [item for item in samples_cases if item not in columns_to_drop]
+
+
+X = df[df['#CHROM']=='chrX']
+Y = df_y[df_y['#CHROM']=='chrY']
+try:
+    # Drop gnomAD_CN column from X and Y; mean coverage was calculated for autosomes
+    X.drop(columns=['gnomAD_CN'], inplace=True)
+    Y.drop(columns=['gnomAD_CN'], inplace=True)
+except:
+    pass
+
+
+
+# Prefilter for variants with coverage deviation between 90 and 110% in comparison to gnomAD cohort. Not for chrX / chrY
+# Filter for gnomAD_CN values between 0.9 and 1.1 --> we want a normal coverage in CNV region in gnomAD dataset! Otherwise this indicates instable regions / regions with poor mappability
+df = df[((df['gnomAD_CN']>args.gnomad_lower_cov_threshold)&(df['gnomAD_CN']<args.gnomad_upper_cov_threshold))&(df['#CHROM']!='chrX')]
+
+# Get True values, if gene list is empty!
+def is_list_only_empty_strings(lst):
+    if not lst:
+        return True  # Consider empty list as containing only empty strings
+    for element in lst:
+        # Skip None values or other types if necessary
+        if element is None or not isinstance(element, str):
+            continue
+        if element != '':
+            return False
+    return True
+
+# Split into df with and without gene intersection
+df_gene = df[~df['gene'].apply(is_list_only_empty_strings)]
+df_no_gene = df[df['gene'].apply(is_list_only_empty_strings)]
+
+# On X and Y, only variants with gene intersection are looked at
+X = X[~X['gene'].apply(is_list_only_empty_strings)]
+Y = Y[~Y['gene'].apply(is_list_only_empty_strings)]
+
+
+
+
+
+
+
+### Analysis 1: Analysis of positions intersecting a gene 
+
+#One very important variable to be considered beforehand is in execute_CNV_analysis.sh, bp_around_genes. This is the amount of bp, which are additionally used for the intersection from the start and the end of genes. VERY important, since this has a direct impact on which lof values are listed in the single entries.
+
+df_gene['p_value_cov_increased'], df_gene['p_value_cov_decreased'], df_gene['cov_results_cases'], df_gene['cov_results_control'], df_gene['deviating_cases'], df_gene['deviating_controls'] = zip(*df_gene.apply(calculate_coverage_deviations, axis=1))
+# Subselection of the df"
+samples_cases = [item for item in samples_cases if item in df_gene.columns]
+
+condition1 = (df_gene['FILTER'] == 'PASS') & (df_gene['n_non_reference'] >= args.n_non_reference_min)
+
+condition2 = (
+    ((df_gene['lof.pLI'] >= args.pLI_treshold) | (df_gene['lof.z'] >= args.lof_z_score_threshold)) &
+    (df_gene['z_score_constraint'] >= args.constraint_z_score_threshold)
+)
+
+condition3 = (df_gene['p_value_cov_increased'] < args.p_threshold) | (df_gene['p_value_cov_decreased'] < args.p_threshold)
+
+df_filtered = df_gene[condition1 & (condition2 | condition3)]
+
+
+def get_affected_samples(row, columns_to_select):
+    selected_columns = row.loc[columns_to_select][(row[columns_to_select] != 0) & (row[columns_to_select] != -1)]
+    return selected_columns.index.to_list()
+
+df_filtered['affected_samples'] = df_filtered.apply(lambda row: get_affected_samples(row, samples_cases), axis=1)
+
+df_filtered.to_csv(f'{folder}/results_only_cases_A1_gene.tsv', sep='\t', index=False)
+
+
+
+

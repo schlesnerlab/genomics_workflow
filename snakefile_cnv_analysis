@@ -1,8 +1,5 @@
 # Import packages
 import os
-import pandas as pd
-import math
-import glob
 
 # Define config file
 configfile: "./scripts/config_cnv.yaml"
@@ -11,7 +8,10 @@ configfile: "./scripts/config_cnv.yaml"
 
 rule all:
     input:
-        #config["str_out_p"],
+        os.path.join(config["out_dir"],"results_only_cases_A4_no_gene.tsv"),
+        os.path.join(config["out_dir"],"results_only_cases_A1_gene.tsv"),
+        os.path.join(config["out_dir"],"results_only_cases_A2_chrX_gene.tsv"),
+        os.path.join(config["out_dir"],"results_only_cases_A3_chrY_gene.tsv"),
 
 
 rule prepare_and_intersect_cnvs:
@@ -87,9 +87,154 @@ rule case_control:
         python ./scripts/CNV_analysis_gc.py --folder {params.outdir} --case_calls {params.case_calls} --control_calls {params.control_calls} --samples_to_exclude {params.samples_to_exclude} --coverage {input.coverage_file} --constraint {params.constraint_file}
         """
 
-python CNV_analysis_gc_only_cases.py --folder $folder --disease $disease
+
+rule prepare_only_cases:
+    input:
+        cnv_file = os.path.join(config["out_dir"],"cnv_intersected_genes.bed.gz"),
+        coverage_file = os.path.join(config["out_dir"],"genome_blocks.bed.gz"),
+    output:
+        all = os.path.join(config["out_dir"],"save_intermediate_results_df.tsv"),
+        chry = os.path.join(config["out_dir"],"save_intermediate_results_df_y.tsv"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 31000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 360 * attempt ),
+        partition = config["high_memory_queue"],
+    conda:
+        "./scripts/conda_cnv.yaml"
+    params:
+        outdir = config["out_dir"],
+        pLI_treshold = config["pLI_treshold"],
+        lof_z_score_threshold = config["lof_z_score_threshold"],
+        constraint_z_score_threshold = config["constraint_z_score_threshold"],
+        n_non_reference_min = config["n_non_reference_min"],
+        case_calls = config["case_calls"],
+        control_calls = config["control_calls"],
+        case_crams = config["case_crams"],
+        control_crams = config["control_crams"],
+        cov_hom_del = config["cov_hom_del"],
+        cov_het_del = config["cov_het_del"],
+        cov_het_dup = config["cov_het_dup"],
+        cov_hom_dup = config["cov_hom_dup"],
+        samples_to_exclude = config["samples_to_exclude"],
+        constraint_file = config["constraint_file"]
+    shell:
+        """
+        python ./scripts/CNV_analysis_gc_only_cases_preparation.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file}
+        """
 
 
 
+rule autosomes_genes_only_cases:
+    input:
+        os.path.join(config["out_dir"],"save_intermediate_results_df.tsv"),
+    output:
+        os.path.join(config["out_dir"],"results_only_cases_A1_gene.tsv"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 31000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+        partition = config["high_memory_queue"],
+    conda:
+        "./scripts/conda_cnv.yaml"
+    params:
+        outdir = config["out_dir"],
+        pLI_treshold = config["pLI_treshold"],
+        lof_z_score_threshold = config["lof_z_score_threshold"],
+        constraint_z_score_threshold = config["constraint_z_score_threshold"],
+        n_non_reference_min = config["n_non_reference_min"],
+        case_calls = config["case_calls"],
+        control_calls = config["control_calls"],
+        case_crams = config["case_crams"],
+        control_crams = config["control_crams"],
+        cov_hom_del = config["cov_hom_del"],
+        cov_het_del = config["cov_het_del"],
+        cov_het_dup = config["cov_het_dup"],
+        cov_hom_dup = config["cov_hom_dup"],
+        samples_to_exclude = config["samples_to_exclude"],
+        constraint_file = config["constraint_file"],
+        gnomad_lower_cov_threshold = config["gnomad_lower_cov_threshold"],
+        gnomad_upper_cov_threshold = config["gnomad_upper_cov_threshold"],
+        p_threshold = config["p_threshold"]
+    shell:
+        """
+        python ./scripts/CNV_analysis_gc_only_cases_A1.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
+        """
 
+
+
+rule gonosomes_only_cases:
+    input:
+        os.path.join(config["out_dir"],"save_intermediate_results_df.tsv"),
+    output:
+        os.path.join(config["out_dir"],"results_only_cases_A2_chrX_gene.tsv"),
+        os.path.join(config["out_dir"],"results_only_cases_A3_chrY_gene.tsv"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 31000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+        partition = config["high_memory_queue"],
+    conda:
+        "./scripts/conda_cnv.yaml"
+    params:
+        outdir = config["out_dir"],
+        pLI_treshold = config["pLI_treshold"],
+        lof_z_score_threshold = config["lof_z_score_threshold"],
+        constraint_z_score_threshold = config["constraint_z_score_threshold"],
+        n_non_reference_min = config["n_non_reference_min"],
+        case_calls = config["case_calls"],
+        control_calls = config["control_calls"],
+        case_crams = config["case_crams"],
+        control_crams = config["control_crams"],
+        cov_hom_del = config["cov_hom_del"],
+        cov_het_del = config["cov_het_del"],
+        cov_het_dup = config["cov_het_dup"],
+        cov_hom_dup = config["cov_hom_dup"],
+        samples_to_exclude = config["samples_to_exclude"],
+        constraint_file = config["constraint_file"],
+        gnomad_lower_cov_threshold = config["gnomad_lower_cov_threshold"],
+        gnomad_upper_cov_threshold = config["gnomad_upper_cov_threshold"],
+        p_threshold = config["p_threshold"]
+    shell:
+        """
+        python ./scripts/CNV_analysis_gc_only_cases_A2_3.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
+        """
+
+
+
+rule autosomes_no_genes_only_cases:
+    input:
+        os.path.join(config["out_dir"],"save_intermediate_results_df.tsv"),
+    output:
+        os.path.join(config["out_dir"],"results_only_cases_A4_no_gene.tsv"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 31000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+        partition = config["high_memory_queue"],
+    conda:
+        "./scripts/conda_cnv.yaml"
+    params:
+        outdir = config["out_dir"],
+        pLI_treshold = config["pLI_treshold"],
+        lof_z_score_threshold = config["lof_z_score_threshold"],
+        constraint_z_score_threshold = config["constraint_z_score_threshold"],
+        n_non_reference_min = config["n_non_reference_min"],
+        case_calls = config["case_calls"],
+        control_calls = config["control_calls"],
+        case_crams = config["case_crams"],
+        control_crams = config["control_crams"],
+        cov_hom_del = config["cov_hom_del"],
+        cov_het_del = config["cov_het_del"],
+        cov_het_dup = config["cov_het_dup"],
+        cov_hom_dup = config["cov_hom_dup"],
+        samples_to_exclude = config["samples_to_exclude"],
+        constraint_file = config["constraint_file"],
+        gnomad_lower_cov_threshold = config["gnomad_lower_cov_threshold"],
+        gnomad_upper_cov_threshold = config["gnomad_upper_cov_threshold"],
+        p_threshold = config["p_threshold"]
+    shell:
+        """
+        python ./scripts/CNV_analysis_gc_only_cases_A4.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
+        """
 
