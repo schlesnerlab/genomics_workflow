@@ -89,7 +89,6 @@ rule case_control:
 
 
 
-###### TODO: hier weiter! ...preparation.py muss komplett überarbeitet werden!
 
 rule prepare_only_cases:
     input:
@@ -139,7 +138,7 @@ rule autosomes_genes_only_cases:
         runtime = lambda wildcards, attempt: ( 10000 * attempt ),
         partition = config["high_memory_queue"],
     conda:
-        "./scripts/conda_cnv.yaml"
+        "./scripts/conda_sv.yaml"
     params:
         outdir = config["out_dir"],
         pLI_treshold = config["pLI_treshold"],
@@ -161,7 +160,7 @@ rule autosomes_genes_only_cases:
         p_threshold = config["p_threshold"]
     shell:
         """
-        python ./scripts/CNV_analysis_gc_only_cases_A1.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
+        python ./scripts/SV_analysis_gc_only_cases_A1.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
         """
 
 
@@ -178,7 +177,7 @@ rule gonosomes_only_cases:
         runtime = lambda wildcards, attempt: ( 10000 * attempt ),
         partition = config["high_memory_queue"],
     conda:
-        "./scripts/conda_cnv.yaml"
+        "./scripts/conda_sv.yaml"
     params:
         outdir = config["out_dir"],
         pLI_treshold = config["pLI_treshold"],
@@ -200,7 +199,7 @@ rule gonosomes_only_cases:
         p_threshold = config["p_threshold"]
     shell:
         """
-        python ./scripts/CNV_analysis_gc_only_cases_A2_3.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
+        python ./scripts/SV_analysis_gc_only_cases_A2_3.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
         """
 
 
@@ -216,7 +215,7 @@ rule autosomes_no_genes_only_cases:
         runtime = lambda wildcards, attempt: ( 10000 * attempt ),
         partition = config["high_memory_queue"],
     conda:
-        "./scripts/conda_cnv.yaml"
+        "./scripts/conda_sv.yaml"
     params:
         outdir = config["out_dir"],
         pLI_treshold = config["pLI_treshold"],
@@ -238,6 +237,6 @@ rule autosomes_no_genes_only_cases:
         p_threshold = config["p_threshold"]
     shell:
         """
-        python ./scripts/CNV_analysis_gc_only_cases_A4.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
+        python ./scripts/SV_analysis_gc_only_cases_A4.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
         """
 
