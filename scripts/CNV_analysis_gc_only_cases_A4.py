@@ -34,6 +34,23 @@ parser.add_argument('--p_threshold', type=str, help='Threshold for accepting p-v
 args = parser.parse_args()
 folder = args.folder
 
+pLI_treshold = args.pLI_treshold
+lof_z_score_threshold = args.lof_z_score_threshold
+constraint_z_score_threshold = args.constraint_z_score_threshold
+n_non_reference_min = args.n_non_reference_min
+cov_hom_del = args.cov_hom_del
+cov_het_del = args.cov_het_del
+cov_het_dup = args.cov_het_dup
+cov_hom_dup = args.cov_hom_dup
+
+
+cnv_file = f"{folder}/sv_only_cases_PAR_genes.bed.gz"
+root_dirs = [Path(args.case_calls),Path(args.control_calls)]  
+
+# Path to the shell script
+script_path = './scripts/get_coverage_for_position.sh'
+cram_directories = [args.case_crams, args.control_crams]
+
 
 
 
@@ -211,8 +228,6 @@ df = pd.read_csv(f'{folder}/save_intermediate_results_df.tsv', sep='\t')
 df_y = pd.read_csv(f'{folder}/save_intermediate_results_df_y.tsv', sep='\t')
 
 
-cnv_file = f"{folder}/cnv_only_cases_PAR_genes.bed.gz"
-root_dirs = [Path(args.case_calls),Path(args.control_calls)]  
 
 
 header_names = []
@@ -308,7 +323,7 @@ df_no_gene['p_value_cov_increased'], df_no_gene['p_value_cov_decreased'], df_no_
 
 
 df_filtered = df_no_gene[(((df_no_gene['FILTER'] == 'PASS')) & (df_no_gene['n_non_reference']>=args.n_non_reference_min)) &
-                      ((df_gene['p_value_cov_increased']<args.p_threshold)|(df_gene['p_value_cov_decreased']<args.p_threshold))]
+                      ((df_no_gene['p_value_cov_increased']<args.p_threshold)|(df_no_gene['p_value_cov_decreased']<args.p_threshold))]
 
 df_filtered['affected_samples'] = df_filtered.apply(lambda row: get_affected_samples(row, samples_cases), axis=1)
 

@@ -361,7 +361,7 @@ for root_dir in root_dirs:
 cols_to_transform = samples_cases + samples_control
 # For rows not containing 'chrX' or 'chrY' in the first column, divide by 2
 mask_not_chrXY = ~df['#CHROM'].isin(['chrX', 'chrY'])
-df[cols_to_transform] = df[cols_to_transform].astype(int)
+df[cols_to_transform] = df[cols_to_transform].astype(float)
 df.loc[mask_not_chrXY, cols_to_transform] /= 2
 
 

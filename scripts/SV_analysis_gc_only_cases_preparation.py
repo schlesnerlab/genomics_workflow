@@ -206,14 +206,146 @@ def calculate_coverage_deviations(row):
 
 
 
+# Define a function to adjust the entries according to the specified rules
+def adjust_entry(entry):
+    # Extract the part before the first ':'
+    genotype = entry.split(':')[0].split('/')
+    # Two alleles
+    x = genotype[0]
+    y = genotype[1]
+    
+    if x == '.' and y == '.':
+        return(-1)
 
-# TODO HIER WEITER
+    if x != '0' and y != '0':
+        return(2)
+    elif x == '0' and y == '0':
+        return(0)
+    else:
+        return(1)
+    
+
+# Convert lof columns to np.arrays with floats
+def convert_lofoe(val):
+    if val == '.':
+        return np.array([1]) # 1, because it means that the variant is not dangerous --> exactly as many plof variants oberserved as expected
+    elif val.startswith('[') and val.endswith(']'):
+        val = val.replace('[', '').replace(']', '')
+        # Convert the generator expression into a list explicitly
+        array_vals = [float(item) for item in val.split(', ')]
+        return np.array(array_vals)
+    else:
+        return np.array(float(val))
+    
+def convert_lofpliz(val):
+    if val == '.':
+        return np.array([0]) # 0, because it means that the variant is not dangerous (Probability of loss-of-function intolerance; probability that transcript falls into distribution of haploinsufficient genes (~21% o/e pLoF ratio;  computed from high confidence pLoF gnomAD data); Z-score for pLoF variants in transcript. Higher (more positive) Z scores indicate that the transcript is more intolerant of variation (more constrained))
+    elif val.startswith('[') and val.endswith(']'):
+        val = val.replace('[', '').replace(']', '')
+        # Convert the generator expression into a list explicitly
+        array_vals = [float(item) for item in val.split(', ')]
+        return np.array(array_vals)
+    else:
+        return np.array([float(val)])
+    
+
+
+# Define a custom aggregation function
+def custom_agg_gene(series):
+    # Convert series to list
+    result = list(series)
+    # If the list contains only '.', replace with an empty list
+    if set(result) == {'.'}:
+        return []
+    return result
+
+# Function to extract the highest or lowest value from arrays in a series
+def custom_agg_lof(series, high=True):
+    all_values = []
+    
+    # Iterate through each item in the series
+    for item in series:
+        if isinstance(item, np.ndarray) and item.size > 0:
+            # Append non-NaN values to all_values list
+            non_nan_values = item[~np.isnan(item)]
+            if non_nan_values.size > 0:
+                all_values.extend(non_nan_values)
+
+    # If all_values is still empty after processing, return np.nan
+    if not all_values:
+        return np.nan
+
+    # Since all_values is a list of floats, we can directly use max() or min()
+    return max(all_values) if high else min(all_values)
+
+
+
+# Function to process each row of df to add gnomAD_CN
+def process_row_gnomadCN(row):
+    # Create a DataFrame for the current row
+    row_df = pd.DataFrame({
+        'Chromosome': [row['#CHROM']],
+        'Start': [row['POS']],
+        'End': [row['END']]
+    })
+
+    # Create a PyRanges object for the current row
+    row_pyrange = pr.PyRanges(row_df)
+    
+    # Perform the overlap with coverage_pyranges
+    overlaps = row_pyrange.join(coverage_pyranges)
+    
+    # Convert the overlaps to a DataFrame
+    overlaps_df = overlaps.df
+    
+    # Check if there are overlapping intervals
+    if overlaps_df.empty:
+        avg_mean_filtered = 0
+    else:
+        # Calculate the average 'mean' value from overlapping intervals
+        avg_mean_filtered = overlaps_df['mean'].mean()
+    
+    # Calculate the ratio, handling division by zero
+    ratio = avg_mean_filtered / avg_mean if avg_mean != 0 else 0
+
+    return ratio
+
+
+# Function to process each row of df to add z_score_constraint
+def process_row_z_score(row):
+    # Create a DataFrame for the current row
+    row_df = pd.DataFrame({
+        'Chromosome': [row['#CHROM']],
+        'Start': [row['POS']],
+        'End': [row['END']]
+    })
+
+    # Create a PyRanges object for the current row
+    row_pyrange = pr.PyRanges(row_df)
+    
+    # Perform the overlap with zscore_pyrange
+    overlaps = row_pyrange.join(zscore_pyrange)
+    
+    # Convert the overlaps to a DataFrame
+    overlaps_df = overlaps.df
+    
+    # Check if there are overlapping intervals
+    if overlaps_df.empty:
+        avg_mean_filtered = 0
+    else:
+        # Calculate the average 'mean' value from overlapping intervals
+        avg_mean_filtered = overlaps_df['z'].mean()
+
+    return avg_mean_filtered
+
+
+
+
+
 
 
 # ### Starting analysis here
 # Read in the with gene information enriched only cases SV file
-# 
-# Shown before, that all GTs are ./. for all samples. No information to be extracted here (see appendix)
 
 
 header_names = []
@@ -237,31 +369,13 @@ for i, item in enumerate(header_names):
 # Read df
 df = pd.read_csv(cnv_file, comment='#', sep='\t', header=None, names=header_names, compression='gzip')
 
-# Define a function to adjust the entries according to the specified rules
-def adjust_entry(entry):
-    # Extract the part before the first ':'
-    genotype = entry.split(':')[0].split('/')
-    # Two alleles
-    x = genotype[0]
-    y = genotype[1]
-    
-    if x == '.' and y == '.':
-        return(-1)
-
-    if x != '0' and y != '0':
-        return(2)
-    elif x == '0' and y == '0':
-        return(0)
-    else:
-        return(1)
-# 
 df[samples_cases] = df[samples_cases].applymap(adjust_entry)
 
 
 
 
 # Drop GC biased samples
-with open('/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/gc_critical_samples.txt', 'r') as file:
+with open(args.samples_to_exclude, 'r') as file:
     critical_samples = [line.strip() for line in file]
 
 columns_to_drop = [col for col in critical_samples if col in df.columns]
@@ -303,75 +417,21 @@ df = df_cleaned
 
 
 
-# %% [markdown]
+
 # If multiple or no lof values are present, those entries have to be preprocessed.
-
-# %%
-# Convert lof columns to np.arrays with floats
-def convert_lofoe(val):
-    if val == '.':
-        return np.array([1]) # 1, because it means that the variant is not dangerous --> exactly as many plof variants oberserved as expected
-    elif val.startswith('[') and val.endswith(']'):
-        val = val.replace('[', '').replace(']', '')
-        # Convert the generator expression into a list explicitly
-        array_vals = [float(item) for item in val.split(', ')]
-        return np.array(array_vals)
-    else:
-        return np.array(float(val))
-    
-def convert_lofpliz(val):
-    if val == '.':
-        return np.array([0]) # 0, because it means that the variant is not dangerous (Probability of loss-of-function intolerance; probability that transcript falls into distribution of haploinsufficient genes (~21% o/e pLoF ratio;  computed from high confidence pLoF gnomAD data); Z-score for pLoF variants in transcript. Higher (more positive) Z scores indicate that the transcript is more intolerant of variation (more constrained))
-    elif val.startswith('[') and val.endswith(']'):
-        val = val.replace('[', '').replace(']', '')
-        # Convert the generator expression into a list explicitly
-        array_vals = [float(item) for item in val.split(', ')]
-        return np.array(array_vals)
-    else:
-        return np.array([float(val)])
-
-
 df['lof.oe'] = df['lof.oe'].apply(convert_lofoe)
 for col in ['lof.pLI', 'lof.z']:
     df[col] = df[col].apply(convert_lofpliz)
 
-# %% [markdown]
-# Drop unneeded columns. Groupby all columns except the additional gene information (the original CNV entry is the same, but intersected with multiple genes) and aggregate the gene and lof values. For the lof values, only get the highest / lowest
 
-# %%
+# Drop unneeded columns. Groupby all columns except the additional gene information (the original CNV entry is the same, but intersected with multiple genes) and aggregate the gene and lof values. For the lof values, only get the highest / lowest
 # Drop coordinates of genes.bed, since they are not longer necessary
 df.drop(columns=['chr','start','end'], inplace=True)
 
 # Aggregate different gene and corresponding lof entries with only one corresponding sample entry into one
 grouping_columns = df.columns.difference(['gene', 'lof.oe', 'lof.pLI', 'lof.z']).tolist()
 
-# Define a custom aggregation function
-def custom_agg_gene(series):
-    # Convert series to list
-    result = list(series)
-    # If the list contains only '.', replace with an empty list
-    if set(result) == {'.'}:
-        return []
-    return result
 
-# Function to extract the highest or lowest value from arrays in a series
-def custom_agg_lof(series, high=True):
-    all_values = []
-    
-    # Iterate through each item in the series
-    for item in series:
-        if isinstance(item, np.ndarray) and item.size > 0:
-            # Append non-NaN values to all_values list
-            non_nan_values = item[~np.isnan(item)]
-            if non_nan_values.size > 0:
-                all_values.extend(non_nan_values)
-
-    # If all_values is still empty after processing, return np.nan
-    if not all_values:
-        return np.nan
-
-    # Since all_values is a list of floats, we can directly use max() or min()
-    return max(all_values) if high else min(all_values)
 
 # Set up aggregation dictionary with specific instructions for each column
 agg_dict = {
@@ -384,22 +444,16 @@ agg_dict = {
 # Aggregate rows, extracting the specified extreme value for each column
 df = df.groupby(grouping_columns).agg(agg_dict).reset_index()
 
-# %% [markdown]
-# Drop gc biased samples
-
-# %%
 # Substitute all [.] with [] in gene column
 df['gene'] = df['gene'].apply(lambda x: [] if x == ['.'] else x)
 
-# %%
+
 # Extract chrY as special column. Drop from original df
 df_y = df[df['#CHROM']=='chrY']
 df = df[df['#CHROM']!='chrY']
 
-# %% [markdown]
-# Drop rows without variability
 
-# %%
+
 # Drop all rows without variability (all samples have the same GT or missing GT)
 # Initialize list to collect indices of rows meeting the criteria
 indices_to_drop = []
@@ -423,11 +477,11 @@ for index, row in df.iterrows():
 indices_to_remove = list(set(indices_to_drop))
 df = df.drop(indices_to_remove)
 
-##### Results of closer evaluation of selected_df of fALS cases:
-#Looks like all postitions, which are affected by a heterozygous / homozygous deletion in all cases, aren't covered by all samples in gnomAD (~max 50% of samples with coverage of 20 or higher). 
+##### Conclustion of the evaluation of results of a test case cohort:
+# Looks like all postitions, which are affected by a heterozygous / homozygous deletion in all cases, aren't covered by all samples in gnomAD (~max 50% of samples with coverage of 20 or higher). 
 # This is why those positions will be disregarded.
 
-# %%
+
 # Drop all rows without variability (all samples have the same GT or missing GT)
 # Initialize list to collect indices of rows meeting the criteria
 indices_to_drop = []
@@ -453,14 +507,8 @@ df_y = df_y.drop(indices_to_remove)
 
 
 
-# %% [markdown]
-# ##### Results of closer evaluation of selected_df of fALS cases:
-# Looks like all postitions, which are affected by a heterozygous / homozygous deletion in all cases, aren't covered by all samples in gnomAD (~max 50% of samples with coverage of 20 or higher). This is why those positions will be disregarded.
 
-# %% [markdown]
 # Sort columns back to the original order
-
-# %%
 # Separate columns into those that are in the order_list and those that are not
 columns_in_list = [col for col in header_names if col in df.columns]
 columns_not_in_list = [col for col in df.columns if col not in header_names]
@@ -481,10 +529,8 @@ sorted_columns = columns_in_list + columns_not_in_list
 # Reorder the DataFrame columns
 df_y = df_y[sorted_columns]
 
-# %% [markdown]
-# Get some stats
 
-# %%
+
 #Additionally, calculate some further values for later on comparisons
 df['max_cases'] = df[samples_cases].max(axis=1)
 df['mean_cases'] = df[samples_cases].apply(lambda row: row[row != -1].mean(), axis=1)
@@ -501,25 +547,21 @@ df_y['n_non_reference'] = df_y[valid_cols_cases].apply(lambda x: ((x != 0) & (x 
 
 
 df['cPOS'] = df['#CHROM'] + '-' +  df['POS'].astype(str) + '-' + df['END'].astype(str)
-#df.drop(columns=['#CHROM','POS','END'], inplace=True)
 
 df_y['cPOS'] = df_y['#CHROM'] + '-' +  df_y['POS'].astype(str) + '-' + df_y['END'].astype(str)
-#df_y.drop(columns=['#CHROM','POS','END'], inplace=True)
 
 # Bring df back in right order
 df = df.sort_values(by=['#CHROM','POS','END'])
 
-# %% [markdown]
-# ### Get gnomAD_coverage --> approximation, if regions are well covered or not
-# 
-# not available for chrX and chrY!!
 
-# %%
+
+# ### Get gnomAD_coverage --> approximation, if regions are well covered or not
+# not available for chrX and chrY!!
 # Alter dtypes of columns POS and END
 df = df.astype({'POS': int, 'END': 'int'})
 
 # Annotate every row with the normalized mean COVERAGE (this are not CN calls!!!!!) --> If there are major deviations between this and the case samples, this presents further evidence for a potentially harmful variant
-coverage_df = pd.read_csv("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/CNV_analysis/coverage_genome_adapted_100bp.bed.gz", sep='\t', header=None, names=['chr','start','end','mean'], compression='gzip', skiprows=1)
+coverage_df = pd.read_csv(args.coverage_file, sep='\t', header=None, names=['chr','start','end','mean'], compression='gzip', skiprows=1)
 
 coverage_df = coverage_df.astype({'chr': str, 'start': int, 'end': int, 'mean': int})
 autosomes = [f'chr{i}' for i in range(1, 23)]
@@ -527,103 +569,49 @@ coverage_df = coverage_df[coverage_df['chr'].isin(autosomes)]
 # Calculate the average coverage for normalization
 avg_mean = coverage_df['mean'].mean() # this was calculated once and then not executed again
 
-# Function to process each row of df to add gnomAD_CN
-def process_row(row):
-    # Create a DataFrame for the current row
-    row_df = pd.DataFrame({
-        'Chromosome': [row['#CHROM']],
-        'Start': [row['POS']],
-        'End': [row['END']]
-    })
 
-    # Create a PyRanges object for the current row
-    row_pyrange = pr.PyRanges(row_df)
-    
-    # Perform the overlap with coverage_pyranges
-    overlaps = row_pyrange.join(coverage_pyranges)
-    
-    # Convert the overlaps to a DataFrame
-    overlaps_df = overlaps.df
-    
-    # Check if there are overlapping intervals
-    if overlaps_df.empty:
-        avg_mean_filtered = 0
-    else:
-        # Calculate the average 'mean' value from overlapping intervals
-        avg_mean_filtered = overlaps_df['mean'].mean()
-    
-    # Calculate the ratio, handling division by zero
-    ratio = avg_mean_filtered / avg_mean if avg_mean != 0 else 0
-
-    return ratio
 
 
 coverage_df = coverage_df.rename(columns={'chr': 'Chromosome', 'start': 'Start', 'end': 'End'})
 coverage_pyranges = pr.PyRanges(coverage_df)
 
 # Apply the function to each row of df1 and assign the result to a new column
-df['gnomAD_CN'] = df.apply(process_row, axis=1)
+df['gnomAD_CN'] = df.apply(process_row_gnomadCN, axis=1)
 
 del coverage_df
 del coverage_pyranges
 
 
-# %% [markdown]
-# ### Get gnomAD_constraint z-score --> measure for how conserved regions are
-# 
-# not available for genes on chrX and chrY!!
 
-# %%
+# ### Get gnomAD_constraint z-score --> measure for how conserved regions are
+# not available for genes on chrX and chrY!!
 # Alter dtypes of columns POS and END
 df = df.astype({'POS': int, 'END': 'int'})
 
 # Annotate every row with the normalized mean COVERAGE (this are not CN calls!!!!!) --> If there are major deviations between this and the case samples, this presents further evidence for a potentially harmful variant
-zscore_df = pd.read_csv("/hpc/gpfs2/home/u/frajonas/references_hg38/constraint_z_genome_1kb.qc.download.txt.gz", sep='\t', compression='gzip')
+zscore_df = pd.read_csv(args.constraint_file,, sep='\t', compression='gzip')
 zscore_df = zscore_df[['chrom','start','end','z']]
 
 zscore_df = zscore_df.astype({'chrom': str, 'start': int, 'end': int, 'z': float})
 
-# Function to process each row of df to add gnomAD_CN
-def process_row(row):
-    # Create a DataFrame for the current row
-    row_df = pd.DataFrame({
-        'Chromosome': [row['#CHROM']],
-        'Start': [row['POS']],
-        'End': [row['END']]
-    })
 
-    # Create a PyRanges object for the current row
-    row_pyrange = pr.PyRanges(row_df)
-    
-    # Perform the overlap with zscore_pyrange
-    overlaps = row_pyrange.join(zscore_pyrange)
-    
-    # Convert the overlaps to a DataFrame
-    overlaps_df = overlaps.df
-    
-    # Check if there are overlapping intervals
-    if overlaps_df.empty:
-        avg_mean_filtered = 0
-    else:
-        # Calculate the average 'mean' value from overlapping intervals
-        avg_mean_filtered = overlaps_df['z'].mean()
-
-    return avg_mean_filtered
 
 
 zscore_df = zscore_df.rename(columns={'chrom': 'Chromosome', 'start': 'Start', 'end': 'End'})
 zscore_pyrange = pr.PyRanges(zscore_df)
 # Apply the function to each row of df1 and assign the result to a new column
-df['z_score_constraint'] = df.apply(process_row, axis=1)
+df['z_score_constraint'] = df.apply(process_row_z_score, axis=1)
 
 del zscore_df
 
-# %%
+
+
+
 df_y.to_csv(f'{folder}/save_intermediate_results_df_y.tsv', sep='\t', index=False, header=True)
 df.to_csv(f'{folder}/save_intermediate_results_df.tsv', sep='\t', index=False, header=True)
 
-# %% [markdown]
-# ## Preprocessing part done. df written to file. For further analysis, read in here
+
+# ## Preprocessing part done. df written to file. 
 
 
 
