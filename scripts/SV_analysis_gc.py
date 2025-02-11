@@ -193,7 +193,7 @@ second_hash_index = indices[1] if len(indices) >= 2 else None
 
 # Populate sample lists and make header names unique so read in is not problematic
 for i, item in enumerate(header_names):
-    if i > 9 and i < second_hash_index:
+    if i > 8 and i < second_hash_index:
         samples_cases.append(header_names[i])
     elif i >=second_hash_index and i <= second_hash_index +9:
             header_names[i] += '_2'  # Append '_2'

@@ -363,7 +363,7 @@ with gzip.open(cnv_file, 'rt') as file:
 header_names = [item.split('_')[0] for item in header_names]
 
 for i, item in enumerate(header_names):
-    if i > 9 and i < (len(header_names)-7):
+    if i > 8 and i < (len(header_names)-7):
         samples_cases.append(header_names[i])
 
 # Read df
@@ -640,7 +640,7 @@ with gzip.open(cnv_file, 'rt') as file:
 header_names = [item.split('_')[0] for item in header_names]
 
 for i, item in enumerate(header_names):
-    if i > 9 and i < (len(header_names)-7):
+    if i > 8 and i < (len(header_names)-7):
         samples_cases.append(header_names[i])
 
 with open('/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/gc_critical_samples.txt', 'r') as file:
