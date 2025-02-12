@@ -10,7 +10,7 @@ rule SV_calling:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 840 * attempt ),
     singularity:
-        os.path.join(script_sif,"delly.sif")
+        os.path.join(container,"delly.sif")
     params:
         ref_fasta = ref_fasta,
         SV_path = os.path.join(result_dir,"variant_calling/SV"),
@@ -32,7 +32,7 @@ rule merge_SV:
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"delly.sif")
+        os.path.join(container,"delly.sif")
     shell:
         """
         delly merge -o {output} {input}
@@ -50,7 +50,7 @@ rule genotyping_SV:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 240 * attempt ),
     singularity:
-        os.path.join(script_sif,"delly.sif")
+        os.path.join(container,"delly.sif")
     params:
         ref_fasta = ref_fasta,  
     shell:
@@ -74,7 +74,7 @@ rule gridss_preprocess:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 2000 * attempt ),
     singularity:
-        os.path.join(script_sif,"gridss.sif")
+        os.path.join(container,"gridss.sif")
     params:
         ref_fasta = os.path.join(ref_dir,"Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta_gridss/Homo_sapiens_assembly38.fasta"),
         blacklist = os.path.join(ref_dir,"GRCh38_unified_blacklist.bed"),
@@ -96,7 +96,7 @@ rule gridss_assembly:
         mem_mb = lambda wildcards, attempt: ( 60000 * attempt ),
         runtime = lambda wildcards, attempt: ( 480 * attempt ),
     singularity:
-        os.path.join(script_sif,"gridss.sif")
+        os.path.join(container,"gridss.sif")
     params:
         ref_fasta = os.path.join(ref_dir,"Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta_gridss/Homo_sapiens_assembly38.fasta"),
         blacklist = os.path.join(ref_dir,"GRCh38_unified_blacklist.bed"),
@@ -119,7 +119,7 @@ rule gridss_calling:
         runtime = lambda wildcards, attempt: ( 480 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"gridss.sif")
+        os.path.join(container,"gridss.sif")
     params:
         ref_fasta = os.path.join(ref_dir,"Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta_gridss/Homo_sapiens_assembly38.fasta"),
         blacklist = os.path.join(ref_dir,"GRCh38_unified_blacklist.bed"),
@@ -148,7 +148,7 @@ rule extract_delly_header:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         bcftools view {input} | grep '^#' > {output.delly_header}
@@ -184,7 +184,7 @@ rule compress_SV_gridss_files:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         bgzip -@ {threads} {input.vcf}
@@ -204,7 +204,7 @@ rule intersect_SV_files:
         mem_mb = lambda wildcards, attempt: ( 37000 * attempt ),
         runtime = lambda wildcards, attempt: ( 600 * attempt ),
     singularity:
-        os.path.join(script_sif,"bedtools.sif")
+        os.path.join(container,"bedtools.sif")
     shell:
         """
         cat {input.delly_header} > {output}
@@ -222,7 +222,7 @@ rule compress_vcf_intersected_SV_files:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         bgzip -@ {threads} {input}
@@ -240,7 +240,7 @@ rule index_intersected_SV_files:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 120 * attempt ),
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         tabix -p vcf {input}
@@ -260,7 +260,7 @@ rule merge_genotyped_SV:
         runtime = lambda wildcards, attempt: ( 1200 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         bcftools merge -m id -O b -o {output.out1} {input.vcf}
@@ -281,7 +281,7 @@ rule SV_bcf_to_vcf:
         runtime = lambda wildcards, attempt: ( 100 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         bcftools view -Oz -o {output.out1} {input}

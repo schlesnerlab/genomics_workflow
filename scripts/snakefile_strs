@@ -14,7 +14,7 @@ rule STR:
         mem_mb = lambda wildcards, attempt: ( 3000 * attempt ),
         runtime = lambda wildcards, attempt: ( 10000 * attempt ),
     singularity:
-        os.path.join(script_sif,"expansion-hunter.sif")
+        os.path.join(container,"expansion-hunter.sif")
     params:
         out_prefix = "{wildcards.sample}",
         ref_fasta = ref_fasta,
@@ -64,7 +64,7 @@ rule STR_2:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 180 * attempt ),
     singularity:
-        os.path.join(script_sif,"samtools.sif")
+        os.path.join(container,"samtools.sif")
     shell:
         """
         samtools sort -o {output.out2} {input.inp2}
@@ -86,7 +86,7 @@ rule STR_3:
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         bcftools merge -m all -O z -o {output} {input.vcf}
@@ -105,7 +105,7 @@ rule STR_denovo:
         mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
         runtime = lambda wildcards, attempt: ( 10000 * attempt ),
     singularity:
-        os.path.join(script_sif,"expansion-hunter-denovo_0.9.0.sif")
+        os.path.join(container,"expansion-hunter-denovo_0.9.0.sif")
     params:
         ref_fasta = ref_fasta,
         out_dir = os.path.join(result_dir,"variant_calling/STR/denovo/{sample}"),

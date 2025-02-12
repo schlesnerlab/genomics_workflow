@@ -11,7 +11,7 @@ rule CNV_Intervals_cohort_case:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
     singularity:
-        os.path.join(script_sif,"gatk.sif")
+        os.path.join(container,"gatk.sif")
     params:
         tmp_dir = tmp_dir,
     shell:
@@ -40,7 +40,7 @@ rule CNV_Readcounts_cohort_case:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 480 * attempt ),
     singularity:
-        os.path.join(script_sif,"gatk.sif")
+        os.path.join(container,"gatk.sif")
     params:
         ref_fasta = ref_fasta,
         tmp_dir = tmp_dir,
@@ -69,7 +69,7 @@ rule CNV_AnnotateIntervals_optional_cohort:
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"gatk.sif")
+        os.path.join(container,"gatk.sif")
     params:
         ref_fasta = ref_fasta,
         tmp_dir = tmp_dir,
@@ -97,7 +97,7 @@ rule CNV_FilterIntervals_optional_cohort:
         mem_mb = lambda wildcards, attempt: ( (10000 + 200 * n_samples) * attempt ),
         runtime = lambda wildcards, attempt: ( 120 * attempt ),
     singularity:
-        os.path.join(script_sif,"gatk.sif")
+        os.path.join(container,"gatk.sif")
     params:
         preprocessed_interval_list = os.path.join(variant_calling_CNV_GATK,"targets.preprocessed.interval_list"),
         input_files = lambda wildcards, input, output: " ".join(["-I " + i for i in input.inp1]),
@@ -144,7 +144,7 @@ rule CNV_DeterminePloidy_cohort:
         runtime = lambda wildcards, attempt: ( 1440 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"gatk.sif")
+        os.path.join(container,"gatk.sif")
     params:
         input_files = lambda wildcards, input, output: " ".join(["-I " + i for i in input.inp2]),
         cpp_table = cpp_table,
@@ -214,7 +214,7 @@ rule CNV_IntervalListScatter_cohort:
         runtime = lambda wildcards, attempt: ( 300 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"gatk.sif")
+        os.path.join(container,"gatk.sif")
     params:
         scatter_dir = os.path.join(variant_calling_CNV_GATK,"scatter"),
         scattered_lists = scattered_lists,
@@ -248,7 +248,7 @@ rule CNV_GermlineCNVCaller_cohort:
         runtime = lambda wildcards, attempt: ( 10000 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"gatk.sif")
+        os.path.join(container,"gatk.sif")
     params:
         input_files = lambda wildcards, input, output: " ".join(["-I " + i for i in input.inp3]),
         annotated_intervals = os.path.join(variant_calling_CNV_GATK,"annotated.interval_list.tsv"),
@@ -293,7 +293,7 @@ rule CNV_PostprocessCNVCalls_cohort:
         runtime = lambda wildcards, attempt: ( 600 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"gatk.sif")
+        os.path.join(container,"gatk.sif")
     params:
         model = lambda wildcards, input, output: " ".join(["--model-shard-path " + i for i in input.inp1]),
         calls = lambda wildcards, input, output: " ".join(["--calls-shard-path " + i for i in input.inp2]),
@@ -363,7 +363,7 @@ rule CNV_delly_call:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 240 * attempt ),
     singularity:
-        os.path.join(script_sif,"delly.sif")
+        os.path.join(container,"delly.sif")
     params:
         ref_fasta = ref_fasta,
         CNV_path = variant_calling_CNV_delly,
@@ -387,7 +387,7 @@ rule CNV_delly_merge_calls:
         runtime = lambda wildcards, attempt: ( 240 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"delly.sif")
+        os.path.join(container,"delly.sif")
     shell:
         """
         delly merge -e -p -o {output} -m 50 -n 1000000 {input}
@@ -406,7 +406,7 @@ rule CNV_delly_genotyping:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 600 * attempt ),
     singularity:
-        os.path.join(script_sif,"delly.sif")
+        os.path.join(container,"delly.sif")
     params:
         ref_fasta = ref_fasta,
         map = mappability_map,
@@ -431,7 +431,7 @@ rule adapt_vcf_to_bed:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         bcftools view {input.delly} | grep '^#' > {output.delly_header}
@@ -452,7 +452,7 @@ rule intersect_CNV_files:
         mem_mb = lambda wildcards, attempt: ( 37000 * attempt ),
         runtime = lambda wildcards, attempt: ( 600 * attempt ),
     singularity:
-        os.path.join(script_sif,"bedtools.sif")
+        os.path.join(container,"bedtools.sif")
     shell:
         """
         cat {input.delly_header} > {output}
@@ -470,7 +470,7 @@ rule compress_vcf_intersected_CNV_files:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         bgzip -@ {threads} {input}
@@ -488,7 +488,7 @@ rule index_intersected_CNV_files:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 120 * attempt ),
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         tabix -p vcf {input}
@@ -507,7 +507,7 @@ rule CNV_merge_genotyped_intersected_samples:
         runtime = lambda wildcards, attempt: ( 1200 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         bcftools merge -m id -O b -o {output} {input.inp1}
@@ -528,7 +528,7 @@ rule CNV_delly_bcf_to_vcf:
         runtime = lambda wildcards, attempt: ( 120 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(script_sif,"bcftools.sif")
+        os.path.join(container,"bcftools.sif")
     shell:
         """
         bcftools view -Oz -o {output.out1} {input}

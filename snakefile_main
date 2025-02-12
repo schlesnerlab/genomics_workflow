@@ -11,17 +11,6 @@ def get_resources(rule_name):
 configfile: "./scripts/config_main.yaml"
 
 
-os.environ['APPTAINER_CACHEDIR'] = config["cache_and_temp"]
-os.environ['TMPDIR'] = config["cache_and_temp"]
-os.environ['APPTAINER_TMPDIR'] = config["cache_and_temp"]
-os.environ['JAVA_OPTS'] = '-Xms1024m -Xmx4096m'
-
-# Pass environment variables to the container
-envvars:
-    "TMPDIR",
-    "APPTAINER_TMPDIR",
-    "APPTAINER_CACHEDIR",
-    "JAVA_OPTS",
 
 
 # Workdirectory
@@ -148,7 +137,7 @@ rule check_relatedness:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 20 * n_samples * attempt ),
     singularity:
-        os.path.join(script_sif,"vcftools.sif")
+        os.path.join(container,"vcftools.sif")
     params:
         outdir = os.path.join(result_dir,"relatedness")
     shell:
@@ -175,7 +164,7 @@ rule ncRNA:
         mem_mb = lambda wildcards, attempt: ( 16000 * attempt ),
         runtime = lambda wildcards, attempt: ( 360 * attempt ),
     singularity:
-        os.path.join(script_sif,"bedtools.sif")
+        os.path.join(container,"bedtools.sif")
     params:
         ncRNA_dir = os.path.join(result_dir,"ncRNA"),
         RNA_bed = os.path.join(ref_dir,"rna_central_GRCh38.bed.gz"),
