@@ -1,0 +1,562 @@
+import os
+
+# Define config file
+configfile: "./scripts/config_snp.yaml"
+
+
+
+def list_basenames_without_extension(directory):
+    # List all files in the specified directory
+    files = os.listdir(directory)
+    # Filter files that end with the specified suffix
+    suffix = '.deepvariant.g.vcf.gz'
+    filtered_files = [f for f in files if f.endswith(suffix)]
+    # Remove the suffix to get the basename without extension
+    basenames = [f[: -len(suffix)] for f in filtered_files]
+
+    return basenames
+
+
+
+# Define embedding files analysis
+anno_file_wildcards = ['plof','mis_soft','mis_hard','spl_soft','spl_hard']
+
+# Define directories with gvcfs called by deepvariant for cases and controls
+cases_gvcfs = config["case_gvcfs"]
+controls_gvcfs = config["control_gvcfs"]
+
+cases = list_basenames_without_extension(cases_gvcfs)
+controls = list_basenames_without_extension(controls_gvcfs)
+
+# Combine all samples into one list
+combined_list = cases + controls
+# Create a dictionary mapping each string to a unique integer starting from 1
+sample_mapping = {string: idx + 1 for idx, string in enumerate(combined_list)}
+
+# Create a sample rename file (int names necessary!)
+with open(config["sample_map"], 'w') as f:
+    for original_name, new_index in sample_mapping.items():
+        f.write(f"{original_name} {new_index}\n")
+
+
+n_samples = len(combined_list)
+container = "./container"
+script_sif = "./scripts"
+
+
+
+localrules: create_covariates_file, create_phenotype_file, deeprvat_preprocessing, deeprvat_annotation, readjust_fam, embed_anno
+
+rule all:
+    input:
+        os.path.join(config["out_dir"], "snp.regenie"),
+        expand(config["out_dir"], "snp_gene_{anno_file_wildcards}.regenie", anno_file_wildcards=anno_file_wildcards),
+
+
+
+# Merge DeepVariant vcf files into a joint cohort file for all phenotypes.
+rule merge_intersected_SNP_deepvariant_vcf_files:
+    input:
+        inp1 = expand(os.path.join(cases_gvcfs,"{sample}.deepvariant.g.vcf.gz"),sample=cases),
+        inp2 = expand(os.path.join(controls_gvcfs,"{sample}.deepvariant.g.vcf.gz"),sample=controls),
+    output:
+        os.path.join(config["out_dir"],"cohort.SNP.bcf")
+    threads: lambda wildcards, attempt: ( 30 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * n_samples * attempt ),
+        runtime = lambda wildcards, attempt: ( 1800 * attempt ),
+        partition = config["high_memory_queue"],
+    singularity:
+        os.path.join(container,"glnexus.sif")
+    params:
+        input_files = lambda wildcards, input, output: " ".join(input.inp1 + input.inp2),
+    shell:
+        """
+        /usr/local/bin/glnexus_cli \
+        --config DeepVariantWGS \
+        {params.input_files} > {output}
+        rm -r GLnexus.DB
+        """
+
+# QC, normalize, convert bcf to vcf, reheader from str sample names to int and compress cohort SNP file; QC and normalization is equivallent to approach in DeepRVAT.
+rule QC_normalize_SNP_deepvariant_cohort_file:
+    input:
+        os.path.join(config["out_dir"],"cohort.SNP.bcf")
+    output:
+        os.path.join(config["out_dir"],"cohort.SNP.vcf.gz")
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 200 * attempt ),
+    singularity:
+        os.path.join(container, "bcftools.sif")
+    params:
+        sample_map = config["sample_map"],
+        fasta = os.path.join(config["ref_dir_gatk"], config["ref_fasta"])
+    shell:
+        """
+        bcftools reheader --threads {threads} -s {params.sample_map} {input} | 
+        bcftools norm --threads {threads} -m-both -f {params.fasta} -Ou - |
+        bcftools view --threads {threads} --exclude 'COUNT(GT="0/0" | GT="./.") == N_SAMPLES' -Ou - |
+        bcftools annotate --threads {threads} --set-id '%CHROM\:%POS\:%REF\:%ALT' -Ou - | 
+        bcftools view --threads {threads} --include 'COUNT(GT="het")=0 || (GT="het" & ((TYPE="snp" & (FORMAT/AD[*:1] / FORMAT/AD[*:0]) > 0.15) | (TYPE="indel" & (FORMAT/AD[*:1] / FORMAT/AD[*:0]) > 0.20)))' -Ou - | 
+        bcftools view --threads {threads} --exclude "F_MISSING >= 0.1" -Ou - | 
+        bcftools view --threads {threads} --exclude '(GT!="RR" & GT!="mis" & TYPE="snp" & FORMAT/DP < 7) | (GT!="RR" & GT!="mis" & TYPE="indel" & FORMAT/DP < 10)' -Oz -o {output} -
+        
+        tabix -p vcf {output}
+        """
+
+
+# Plink creates a bed bim bam fileset. In the bim file, ALT comes before REF!! This is important for downstream usage of regenie, since --ref-first should be omitted from the command line call!
+rule plink2_create_bed:
+    input:
+        vcf = os.path.join(config["out_dir"],"cohort.SNP.vcf.gz")
+        sample_sex = os.path.join(config["out_dir"], "sample_sex.txt"),
+    output:
+        bed = os.path.join(config["out_dir"], "cohort.SNP.bed"),
+        fam = os.path.join(config["out_dir"], "cohort.SNP.fam"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 200 * attempt ),
+    params:
+        os.path.join(config["out_dir"], "cohort.SNP"),
+        script_sif = script_sif
+    conda:
+        os.path.join(script_sif/"conda_snp.yaml")
+    shell:
+        """
+        {params.script_sif}/plink2 --vcf {input.vcf} --make-bed --out {params} --threads {threads} --update-sex {input.sample_sex} --vcf-half-call missing --split-par hg38
+        """
+
+# Create covariates and phenotype files and adjust fam file. In the fam file, relationship status between inidividuals is neglected, since regenie is supposed to handle this anyway
+rule create_phenotype_file:
+    output:
+        phenotype = os.path.join(config["out_dir"], "phenotype.txt"),
+        sample_sex = os.path.join(config["out_dir"], "sample_sex.txt"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    params:
+        sample_ids = config["sample_map"],
+        temp_out = os.path.join(config["out_dir"], "samples_information.tsv")
+        case_crams = config["case_crams"],
+        control_crams = config["control_crams"],
+        case_calls = config["case_calls"],
+        control_calls = config["control_calls"],
+        script = os.path.join(script_sif,"create_diagnosis_table.sh"),
+    conda:
+        os.path.join(script_sif/"conda_snp.yaml")
+    shell:
+        """
+        bash {params.script} {params.case_crams} {params.control_crams} {params.sample_ids} {params.temp_out} {params.case_calls} {params.control_calls}
+        echo "FID IID Case Control" > {output.phenotype}
+        tail -n +2 {params.temp_out} | cut -d' ' -f 1,2,4,5 >> {output.phenotype}
+        tail -n +2 {params.temp_out} | cut -d' ' -f 1,2,3 > {output.sample_sex}
+        """
+
+# Create covariates and phenotype files. In the fam file, relationship status between inidividuals is neglected, since regenie is supposed to handle this anyway
+rule create_covariates_file:
+    input:
+        pca = os.path.join(config["out_dir"], "pca_results.eigenvec")
+    output:
+        covariates = os.path.join(config["out_dir"], "covariates.txt"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    params:
+        sample_ids = config["sample_map"],
+        temp_out = os.path.join(config["out_dir"], "samples_information.tsv"),
+        script = os.path.join(script_sif,"create_covariates.py"),
+    conda:
+        os.path.join(script_sif/"conda_snp.yaml")
+    shell:
+        """
+        echo "FID IID PC1 PC2 PC3 PC4 PC5 PC6 PC7 PC8 PC9 PC10 sex" > {output.covariates}
+        python {params.script} {params.temp_out} {input.pca} {output.covariates}
+        """
+
+
+# Create a list of snps to be included in step1, which have 
+#   a) an AF greater than 0.01 in the provided cohort (acc .to the documentation this is necessary) AND
+#   b) choose randomly a maximum of 500000 SNPs to prevent very long runtimes (subsetted to exonic regions)
+#   (acc .to the documentation this is necessary). Excluded variants should definitly be kept during step 2!!!!!
+# Variants with no variance (e.g. all samples are HET or have missing GT) have to be filtered out, since those lead to an error as well
+rule plink2_get_pass_snps:
+    input:
+        zero_variance = os.path.join(config["out_dir"], "zero_variance_snps.txt"),
+        bed = os.path.join(config["out_dir"], "cohort.SNP.bed")
+    output:
+        os.path.join(config["out_dir"], "snps_regenie_step1.txt"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 200 * attempt ),
+    params:
+        snplist = os.path.join(config["out_dir"], "snps_regenie_step1"),
+        snplist_file = os.path.join(config["out_dir"], "snps_regenie_step1.snplist"),
+        exon_bed = os.path.join("/hpc/gpfs2/home/u/frajonas/references_hg38/genes.bed"),
+        bed = os.path.join(config["out_dir"], "cohort.SNP"),
+        filtered_snps = os.path.join(config["out_dir"], "filtered_snps.txt"),
+        script_sif = script_sif,
+        script = os.path.join(script_sif,"filter_snps.py"),
+    conda:
+        os.path.join(script_sif/"conda_snp.yaml")
+    shell:
+        """
+        {params.script_sif}/plink2 \
+        --bfile {params.bed} \
+        --extract range {params.exon_bed} \
+        --maf 0.01 \
+        --max-maf 0.99 \
+        --write-snplist \
+        --out {params.snplist} \
+        --threads {threads} 
+
+        python {params.script} {input.zero_variance} {params.snplist_file} {params.filtered_snps} {output}
+        rm {params.snplist_file} {params.filtered_snps}
+        """
+
+rule filter_zero_variance_snps:
+    input:
+        vcf = os.path.join(config["out_dir"], "cohort.SNP.vcf.gz"),
+    output:
+        os.path.join(config["out_dir"], "zero_variance_snps.txt"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 200 * attempt ),
+    singularity:
+        os.path.join(container,"bcftools.sif")
+    shell:
+        """
+        bcftools query -f '%ID[\t%GT]\n' {input.vcf} | awk '
+        {{
+            has_missing = 0;
+            has_00 = 0;
+            has_01 = 0;
+            has_11 = 0;
+            unique_gts = 0;
+            # Iterate over all GT fields in the line
+            for (i = 2; i <= NF; i++) {{
+                if ($i == "./.") {{
+                    has_missing = 1;
+                }} else if ($i == "0/0") {{
+                    has_00 = 1;
+                }} else if ($i == "0/1") {{
+                    has_01 = 1;
+                }} else if ($i == "1/1") {{
+                    has_11 = 1;
+                }}
+            }}
+            # Count the number of unique genotypes excluding missing genotypes
+            unique_gts = has_00 + has_01 + has_11;
+
+            # If all genotypes are the same (or missing), print the variant ID
+            if (unique_gts <= 1) {{
+                print $1
+            }}
+        }}' > {output}
+        """
+
+# Perform PCA
+rule plink2_pca:
+    input:
+        os.path.join(config["out_dir"], "cohort.SNP.bed")
+    output:
+        os.path.join(config["out_dir"], "pca_results.eigenvec")
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 200 * attempt ),
+    params:
+        bed = os.path.join(config["out_dir"], "cohort.SNP"),
+        path = directory(config["out_dir"]),
+        script_sif = script_sif,
+    conda:
+        os.path.join(script_sif/"conda_snp.yaml")
+    shell:
+        """
+        {params.script_sif}/plink2 --bfile {params.bed} --indep-pairwise 50 5 0.2 --out {params.path}data_pruned 
+        {params.script_sif}/plink2 --bfile {params.bed} --extract {params.path}data_pruned.prune.in --make-bed --out {params.path}data_ld_pruned
+        {params.script_sif}/plink2 --bfile {params.path}data_ld_pruned --pca 10 --out {params.path}pca_results
+        rm {params.path}data_pruned.prune.in {params.path}data_ld_pruned.bim {params.path}data_ld_pruned.bed {params.path}data_ld_pruned.fam
+        """
+
+# Perform PCA
+rule readjust_fam:
+    input:
+        os.path.join(config["out_dir"], "cohort.SNP.fam")
+    output:
+        os.path.join(config["out_dir"], "done.txt")
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 200 * attempt ),
+    conda:
+        "alsexom"
+    params:
+        os.path.join(config["out_dir"], "cohort.SNP.fam2")
+    shell:
+        """
+        awk '{{ $1=$2; print }}' {input} > {params}
+        mv {params} {input}
+        touch {output}
+        """
+
+
+# Run regenie step1
+rule regenie_step1:
+    input:
+        bed = os.path.join(config["out_dir"], "cohort.SNP.bed"),
+        snp = os.path.join(config["out_dir"], "snps_regenie_step1.txt"),
+        phenotype = os.path.join(config["out_dir"], "phenotype.txt"),
+        covariates = os.path.join(config["out_dir"], "covariates.txt"),
+        fam = os.path.join(config["out_dir"], "done.txt")
+    output:
+        os.path.join(config["out_dir"], "snp_pred.list"),
+    threads: lambda wildcards, attempt: ( 10 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 75000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+    params:
+        bed = os.path.join(config["out_dir"], "cohort.SNP"),
+        run_name = os.path.join(config["out_dir"], "snp"),
+    singularity:
+        os.path.join(container, "regenie.sif")
+    shell:
+        """
+        rm {input.fam}
+        regenie \
+        --step 1 \
+        --bed {params.bed} \
+        --extract {input.snp} \
+        --covarFile {input.covariates} \
+        --phenoFile {input.phenotype} \
+        --bsize 100 \
+        --bt \
+        --threads {threads} \
+        --out {params.run_name} \
+        --gz
+        """
+
+# Run regenie step2
+rule regenie_step2:
+    input:
+        pred = os.path.join(config["out_dir"], "snp_pred.list"),
+        phenotype = os.path.join(config["out_dir"], "phenotype.txt"),
+        covariates = os.path.join(config["out_dir"], "covariates.txt"),
+    output:
+        os.path.join(config["out_dir"], "snp.regenie"),
+    threads: lambda wildcards, attempt: ( 10 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 75000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+        partition = 'epyc',
+    params:
+        bed = os.path.join(config["out_dir"], "cohort.SNP"),
+        run_name = os.path.join(config["out_dir"], "snp"),
+    singularity:
+        os.path.join(container, "regenie.sif")
+    shell:
+        """
+        regenie \
+        --step 2 \
+        --bed {params.bed} \
+        --covarFile {input.covariates} \
+        --phenoFile {input.phenotype} \
+        --bsize 200 \
+        --bt \
+        --firth --approx \
+        --pThresh 0.05 \
+        --pred {input.pred} \
+        --threads {threads} \
+        --out {params.run_name}
+        """
+
+
+
+
+
+
+
+# Run deeprvat_preprocessing and deeprvat_annotations
+rule prepare_deeprvat_preprocessing:
+    input:
+        os.path.join(config["out_dir"], "cohort.SNP.vcf.gz")
+    output:
+        os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/vcf_files_list.txt"),
+    threads: lambda wildcards, attempt: ( 24 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 120000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1000 * attempt ),
+    singularity:
+        os.path.join(container, "bcftools.sif")
+    params:
+        target_dir_vcf_split = directory(os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/raw_data/")),
+        tbi = os.path.join(config["out_dir"], "cohort.SNP.vcf.gz.tbi")
+    shell:
+        """
+        touch {params.tbi}
+        chromosomes=($(seq 1 22) X Y)
+        for chr in "${{chromosomes[@]}}"; do
+            bcftools view -r chr${{chr}} {input} -Oz -o {params.target_dir_vcf_split}cohort.SNP_chr${{chr}}.vcf.gz &
+        done
+        
+        wait
+
+        find {params.target_dir_vcf_split} -type f -print > {output}
+        """
+
+
+rule deeprvat_preprocessing:
+    input:
+        os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/vcf_files_list.txt"),
+    output:
+        os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir/preprocessed/genotypes.h5"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+    conda:
+        config["conda_env_deeprvat_preprocess_name"]
+    params:
+        config = config["config_deeprvat_preprocess"],
+        deeprvat_dir = config["deeprvat_dir"],
+        snakemake_profile = os.path.join(script_sif, "snakemake_profile_cookiecutter")
+    shell:
+        """
+        cd {params.deeprvat_dir}
+        snakemake --profile {params.snakemake_profile} --configfile {params.config} -s {params.deeprvat_dir}/pipelines/preprocess_no_qc.snakefile --forceall
+        """
+
+rule deeprvat_annotation:
+    input:
+        os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir/preprocessed/genotypes.h5"),
+    output:
+        os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/annotations/complete_annotations.parquet"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+    conda:
+        config["conda_env_deeprvat_annotation_name"]
+    params:
+        config = config["config_deeprvat_annotation"],
+        deeprvat_dir = config["deeprvat_dir"],
+        snakemake_profile = os.path.join(script_sif, "snakemake_profile_cookiecutter")
+    shell:
+        """
+        cd {params.deeprvat_dir}
+        snakemake --profile {params.snakemake_profile} --configfile {params.config} -s {params.deeprvat_dir}/pipelines/annotations.snakefile --forcerun extract_with_header extract_variants
+        """
+
+
+
+
+#################
+# Everything below has to be reworked
+#################
+
+
+
+
+
+
+
+rule create_anno_and_set_files:
+    input:
+        annotations = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/deeprvat_annotation/preprocessing_and_annotation/annotations/complete_annotations.parquet"),
+    output:
+        aaf = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/maf_file.txt',
+        set = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/set_file.txt',
+        anno = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/anno_file.txt',
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 100000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 5000 * attempt ),
+        partition = config["high_memory_queue"],
+    params:
+        variants = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir/norm/variants/variants.parquet"),
+        protein_genes = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/deeprvat_annotation/preprocessing_and_annotation/annotations/tmp/protein_coding_genes.parquet"),
+        genes_rna = os.path.join("/hpc/gpfs2/home/u/frajonas/references_hg38/genes.bed")
+    conda:
+        "alsexom"
+    shell:
+        """
+        python /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/scripts_programs/anno_set_file.py {input.annotations} {params.variants} {params.protein_genes} {params.genes_rna} {output.aaf} {output.set} {output.anno}
+        """
+
+rule embed_anno:
+    input:
+        anno = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/anno_file.txt',
+    output:
+        anno = expand('/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/anno_file_{anno_file_wildcards}_embedding.txt',anno_file_wildcards=anno_file_wildcards),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 1000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1000 * attempt ),
+    conda:
+        "alsexom"
+    shell:
+        """
+        sbatch /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/scripts_programs/sbatch_embedding.sh
+
+        input_string="{output.anno}"
+        file_path=$(echo "$input_string" | cut -d' ' -f1)
+        while true; do
+            if [ -f "$file_path" ]; then
+                echo "File exists. Exiting the loop."
+                break
+            else
+                echo "File does not exist. Sleeping for 15 min."
+                sleep 15m
+            fi
+        done
+        """
+
+# Run regenie step2 with gene burden
+rule regenie_step2_gene_burden:
+    input:
+        pred = os.path.join(f"/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/results/{run_name}_pred.list"),
+        phenotype = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/phenotype.txt"),
+        covariates = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/covariates.txt"),
+        aaf = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/maf_file.txt',
+        set = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/set_file.txt',
+        anno = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/anno_file_{anno_file_wildcards}_embedding.txt',
+    output:
+        f"/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/results/{run_name}"+"_gene_{anno_file_wildcards}"+f"_{disease}.regenie",
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 38000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+        partition = 'epyc',
+    params:
+        bed = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/cohort.SNP"),
+        run_name =lambda wildcards: f"/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/results/{run_name}_gene_{wildcards.anno_file_wildcards}",
+        mask=lambda wildcards: f"/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/mask_file_{wildcards.anno_file_wildcards}.txt",
+    singularity:
+        os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/regenie.sif")
+    shell:
+        """
+        regenie \
+        --step 2 \
+        --bed {params.bed} \
+        --covarFile {input.covariates} \
+        --phenoFile {input.phenotype} \
+        --bsize 200 \
+        --bt \
+        --firth --approx \
+        --pThresh 0.05 \
+        --pred {input.pred} \
+        --threads {threads} \
+        --out {params.run_name} \
+        --aaf-bins 0.1,0.05 \
+        --aaf-file {input.aaf} \
+        --anno-file {input.anno} \
+        --set-list {input.set} \
+        --mask-def {params.mask}
+        """
+

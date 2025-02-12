@@ -1,0 +1,36 @@
+# Specify outlines of analysis
+#------------------------------------------------------------------------------------------------------
+high_memory_queue: "epyc-mem"
+container: "./container"
+samples_to_exclude: "path/to/file/with/samples/to/exclude"
+
+cases_gvcfs: "./results_case/variant_calling/SNP/deepvariant"
+controls_gvcfs: "./results_control/variant_calling/SNP/deepvariant"
+
+case_calls: "./results_case/variant_calling/CNV/GATK/ploidy-calls"
+control_calls: "./results_control/variant_calling/CNV/GATK/ploidy-calls"
+
+case_crams: "./results_case/preprocessing/recalibrated/"
+control_crams: "./results_control/preprocessing/recalibrated/"
+
+out_dir: "./results/snp/"
+sample_map: "./results/snp/sample_map.tsv"
+
+
+ref_dir_gatk: "path/to/reference/files"
+ref_fasta: "Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta"
+
+
+conda_env_deeprvat_preprocess_name: "deeprvat_preprocess"
+config_deeprvat_preprocess: "./results/snp/deeprvat_annotation/config/deeprvat_preprocess_config.yaml"
+deeprvat_dir: "./deeprvat"
+
+conda_env_deeprvat_annotations_name: "deeprvat_annotations"
+config_deeprvat_annotation: "./results/snp/deeprvat_annotation/config/deeprvat_annotation_config.yaml"
+
+
+
+
+
+
+#------------------------------------------------------------------------------------------------------
