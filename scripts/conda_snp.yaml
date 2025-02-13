@@ -1,22 +1,21 @@
-name: cnv_env
+name: snp_env
 channels:
   - conda-forge
   - bioconda
+  - pytorch
 dependencies:
   - python=3.9             # Specify Python version
   - pandas                 # For data manipulation
   - numpy                  # For numerical operations
   - scipy                  # Statistical functions including t-tests
   - statsmodels            # Statistical models and hypothesis tests
+  - scikit-learn           # For StandardScaler and other ML utilities
   - pyranges               # Genomic data manipulation
   - bedtools               # For genomic operations
   - gawk                   # GNU awk for text processing
-  - argparse               # Argument parsing (comes with Python base)
-  - gzip                   # File compression/decompression (comes with Python base)
-  - csv                    # CSV reading/writing (comes with Python base)
-  - pathlib                # Path manipulations (comes with Python base)
-  - subprocess             # Subprocess management (comes with Python base)
-  - glob                   # File pattern matching (comes with Python base)
-  - os                     # Operating system interface (comes with Python base)
-  - fisher_exact           # From scipy.stats for Fisher's exact test
+  - bcftools               # For variant calling and manipulation
+  - tabix                  # For indexing tab-delimited files
+  - snakemake              # Workflow management system
+  - pytorch                # PyTorch framework (provides torch, torch.nn, torch.optim)
+  - torchvision            # Optional, for additional PyTorch utilities
   - samtools               # For SAM/BAM file operations

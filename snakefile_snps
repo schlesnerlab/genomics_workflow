@@ -123,7 +123,7 @@ rule plink2_create_bed:
         os.path.join(config["out_dir"], "cohort.SNP"),
         script_sif = script_sif
     conda:
-        os.path.join(script_sif/"conda_snp.yaml")
+        os.path.join(script_sif,"conda_snp.yaml")
     shell:
         """
         {params.script_sif}/plink2 --vcf {input.vcf} --make-bed --out {params} --threads {threads} --update-sex {input.sample_sex} --vcf-half-call missing --split-par hg38
@@ -147,7 +147,7 @@ rule create_phenotype_file:
         control_calls = config["control_calls"],
         script = os.path.join(script_sif,"create_diagnosis_table.sh"),
     conda:
-        os.path.join(script_sif/"conda_snp.yaml")
+        os.path.join(script_sif,"conda_snp.yaml")
     shell:
         """
         bash {params.script} {params.case_crams} {params.control_crams} {params.sample_ids} {params.temp_out} {params.case_calls} {params.control_calls}
@@ -171,7 +171,7 @@ rule create_covariates_file:
         temp_out = os.path.join(config["out_dir"], "samples_information.tsv"),
         script = os.path.join(script_sif,"create_covariates.py"),
     conda:
-        os.path.join(script_sif/"conda_snp.yaml")
+        os.path.join(script_sif,"conda_snp.yaml")
     shell:
         """
         echo "FID IID PC1 PC2 PC3 PC4 PC5 PC6 PC7 PC8 PC9 PC10 sex" > {output.covariates}
@@ -197,18 +197,18 @@ rule plink2_get_pass_snps:
     params:
         snplist = os.path.join(config["out_dir"], "snps_regenie_step1"),
         snplist_file = os.path.join(config["out_dir"], "snps_regenie_step1.snplist"),
-        exon_bed = os.path.join("/hpc/gpfs2/home/u/frajonas/references_hg38/genes.bed"),
+        genes_bed = config["genes_bed"],
         bed = os.path.join(config["out_dir"], "cohort.SNP"),
         filtered_snps = os.path.join(config["out_dir"], "filtered_snps.txt"),
         script_sif = script_sif,
         script = os.path.join(script_sif,"filter_snps.py"),
     conda:
-        os.path.join(script_sif/"conda_snp.yaml")
+        os.path.join(script_sif,"conda_snp.yaml")
     shell:
         """
         {params.script_sif}/plink2 \
         --bfile {params.bed} \
-        --extract range {params.exon_bed} \
+        --extract range {params.genes_bed} \
         --maf 0.01 \
         --max-maf 0.99 \
         --write-snplist \
@@ -276,7 +276,7 @@ rule plink2_pca:
         path = directory(config["out_dir"]),
         script_sif = script_sif,
     conda:
-        os.path.join(script_sif/"conda_snp.yaml")
+        os.path.join(script_sif,"conda_snp.yaml")
     shell:
         """
         {params.script_sif}/plink2 --bfile {params.bed} --indep-pairwise 50 5 0.2 --out {params.path}data_pruned 
@@ -296,7 +296,7 @@ rule readjust_fam:
         mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
         runtime = lambda wildcards, attempt: ( 200 * attempt ),
     conda:
-        "alsexom"
+        os.path.join(script_sif,"conda_snp.yaml")
     params:
         os.path.join(config["out_dir"], "cohort.SNP.fam2")
     shell:
@@ -455,90 +455,75 @@ rule deeprvat_annotation:
 
 
 
-
-#################
-# Everything below has to be reworked
-#################
-
-
-
-
-
-
-
 rule create_anno_and_set_files:
     input:
-        annotations = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/deeprvat_annotation/preprocessing_and_annotation/annotations/complete_annotations.parquet"),
+        annotations = os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/annotations/complete_annotations.parquet"),
     output:
-        aaf = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/maf_file.txt',
-        set = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/set_file.txt',
-        anno = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/anno_file.txt',
+        aaf = os.path.join(config["out_dir"], "maf_file.txt"),
+        set = os.path.join(config["out_dir"], "set_file.txt"),
+        anno = os.path.join(config["out_dir"], "anno_file.txt"),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 100000 * attempt ),
         runtime = lambda wildcards, attempt: ( 5000 * attempt ),
         partition = config["high_memory_queue"],
     params:
-        variants = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir/norm/variants/variants.parquet"),
-        protein_genes = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/deeprvat_annotation/preprocessing_and_annotation/annotations/tmp/protein_coding_genes.parquet"),
-        genes_rna = os.path.join("/hpc/gpfs2/home/u/frajonas/references_hg38/genes.bed")
+        variants = os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir/norm/variants/variants.parquet"),
+        protein_genes = os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/annotations/tmp/protein_coding_genes.parquet"),
+        genes_rna = config["genes_bed"],
+        script = os.path.join(script_sif,"anno_set_file.py")
     conda:
-        "alsexom"
+        os.path.join(script_sif,"conda_snp.yaml")
     shell:
         """
-        python /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/scripts_programs/anno_set_file.py {input.annotations} {params.variants} {params.protein_genes} {params.genes_rna} {output.aaf} {output.set} {output.anno}
+        python {params.script} {input.annotations} {params.variants} {params.protein_genes} {params.genes_rna} {output.aaf} {output.set} {output.anno}
         """
+
+
 
 rule embed_anno:
     input:
-        anno = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/anno_file.txt',
+        anno = os.path.join(config["out_dir"], "anno_file.txt"),
     output:
-        anno = expand('/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/anno_file_{anno_file_wildcards}_embedding.txt',anno_file_wildcards=anno_file_wildcards),
+        anno = expand(config["out_dir"], "anno_file_{anno_file_wildcards}_embedding.txt",anno_file_wildcards=anno_file_wildcards),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 1000 * attempt ),
         runtime = lambda wildcards, attempt: ( 1000 * attempt ),
+        partition = config["gpu_queue"],
     conda:
-        "alsexom"
+        os.path.join(script_sif,"conda_snp.yaml")
+    params:
+        script = os.path.join(script_sif,"embedding.py"),
+        out_path = config["out_dir"]
     shell:
         """
-        sbatch /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/scripts_programs/sbatch_embedding.sh
-
-        input_string="{output.anno}"
-        file_path=$(echo "$input_string" | cut -d' ' -f1)
-        while true; do
-            if [ -f "$file_path" ]; then
-                echo "File exists. Exiting the loop."
-                break
-            else
-                echo "File does not exist. Sleeping for 15 min."
-                sleep 15m
-            fi
-        done
+        python {params.script} {input.anno} {params.out_path}
         """
+
+
 
 # Run regenie step2 with gene burden
 rule regenie_step2_gene_burden:
     input:
-        pred = os.path.join(f"/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/results/{run_name}_pred.list"),
-        phenotype = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/phenotype.txt"),
-        covariates = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/covariates.txt"),
-        aaf = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/maf_file.txt',
-        set = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/set_file.txt',
-        anno = '/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/anno_file_{anno_file_wildcards}_embedding.txt',
+        pred = os.path.join(config["out_dir"], "snp_pred.list"),
+        phenotype = os.path.join(config["out_dir"], "phenotype.txt"),
+        covariates = os.path.join(config["out_dir"], "covariates.txt"),
+        aaf = os.path.join(config["out_dir"], "maf_file.txt"),
+        set = os.path.join(config["out_dir"], "set_file.txt"),
+        anno = os.path.join(config["out_dir"], "anno_file_{anno_file_wildcards}_embedding.txt"),
     output:
-        f"/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/results/{run_name}"+"_gene_{anno_file_wildcards}"+f"_{disease}.regenie",
+        os.path.join(config["out_dir"], "snp_gene_{anno_file_wildcards}.regenie"),
     threads: lambda wildcards, attempt: ( 5 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 38000 * attempt ),
         runtime = lambda wildcards, attempt: ( 1200 * attempt ),
-        partition = 'epyc',
     params:
-        bed = os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/cohort.SNP"),
-        run_name =lambda wildcards: f"/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/results/{run_name}_gene_{wildcards.anno_file_wildcards}",
-        mask=lambda wildcards: f"/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/mask_file_{wildcards.anno_file_wildcards}.txt",
+        bed = os.path.join(config["out_dir"], "cohort.SNP"),
+        run_name =lambda wildcards: os.path.join(config["out_dir"], "snp_gene_{wildcards.anno_file_wildcards}"),
+        mask=lambda wildcards: os.path.join("./references", "mask_file_{wildcards.anno_file_wildcards}.txt"),
     singularity:
-        os.path.join("/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/regenie.sif")
+        os.path.join(container, "regenie.sif")
     shell:
         """
         regenie \

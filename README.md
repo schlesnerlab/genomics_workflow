@@ -21,3 +21,5 @@ This workflow has to be run in subsequent steps:
 
 Necessary: plink2 executable in scripts folder
 If gene based regenie is to be run, deepRVAT preprocessing and annotation pipelines are necessary to be installed and available. deeprvat_annotation folder has to be set up in the appropriate place and plugins etc. installed
+
+Regenie v3.4.1
