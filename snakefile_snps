@@ -107,29 +107,7 @@ rule QC_normalize_SNP_deepvariant_cohort_file:
         """
 
 
-# Plink creates a bed bim bam fileset. In the bim file, ALT comes before REF!! This is important for downstream usage of regenie, since --ref-first should be omitted from the command line call!
-rule plink2_create_bed:
-    input:
-        vcf = os.path.join(config["out_dir"],"cohort.SNP.vcf.gz")
-        sample_sex = os.path.join(config["out_dir"], "sample_sex.txt"),
-    output:
-        bed = os.path.join(config["out_dir"], "cohort.SNP.bed"),
-        fam = os.path.join(config["out_dir"], "cohort.SNP.fam"),
-    threads: lambda wildcards, attempt: ( 5 * attempt ),
-    resources: 
-        mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
-        runtime = lambda wildcards, attempt: ( 200 * attempt ),
-    params:
-        os.path.join(config["out_dir"], "cohort.SNP"),
-        script_sif = script_sif
-    conda:
-        os.path.join(script_sif,"conda_snp.yaml")
-    shell:
-        """
-        {params.script_sif}/plink2 --vcf {input.vcf} --make-bed --out {params} --threads {threads} --update-sex {input.sample_sex} --vcf-half-call missing --split-par hg38
-        """
-
-# Create covariates and phenotype files and adjust fam file. In the fam file, relationship status between inidividuals is neglected, since regenie is supposed to handle this anyway
+# Create covariates and phenotype files. In the fam file, relationship status between inidividuals is neglected, since regenie is supposed to handle this anyway
 rule create_phenotype_file:
     output:
         phenotype = os.path.join(config["out_dir"], "phenotype.txt"),
@@ -156,6 +134,55 @@ rule create_phenotype_file:
         tail -n +2 {params.temp_out} | cut -d' ' -f 1,2,3 > {output.sample_sex}
         """
 
+
+# Plink creates a bed bim bam fileset. In the bim file, ALT comes before REF!! This is important for downstream usage of regenie, since --ref-first should be omitted from the command line call!
+rule plink2_create_bed:
+    input:
+        vcf = os.path.join(config["out_dir"],"cohort.SNP.vcf.gz")
+        sample_sex = os.path.join(config["out_dir"], "sample_sex.txt"),
+    output:
+        bed = os.path.join(config["out_dir"], "cohort.SNP.bed"),
+        fam = os.path.join(config["out_dir"], "cohort.SNP.fam"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 200 * attempt ),
+    params:
+        os.path.join(config["out_dir"], "cohort.SNP"),
+        script_sif = script_sif
+    conda:
+        os.path.join(script_sif,"conda_snp.yaml")
+    shell:
+        """
+        {params.script_sif}/plink2 --vcf {input.vcf} --make-bed --out {params} --threads {threads} --update-sex {input.sample_sex} --vcf-half-call missing --split-par hg38
+        """
+
+
+# Perform PCA
+rule plink2_pca:
+    input:
+        os.path.join(config["out_dir"], "cohort.SNP.bed")
+    output:
+        os.path.join(config["out_dir"], "pca_results.eigenvec")
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 200 * attempt ),
+    params:
+        bed = os.path.join(config["out_dir"], "cohort.SNP"),
+        path = directory(config["out_dir"]),
+        script_sif = script_sif,
+    conda:
+        os.path.join(script_sif,"conda_snp.yaml")
+    shell:
+        """
+        {params.script_sif}/plink2 --bfile {params.bed} --indep-pairwise 50 5 0.2 --out {params.path}data_pruned 
+        {params.script_sif}/plink2 --bfile {params.bed} --extract {params.path}data_pruned.prune.in --make-bed --out {params.path}data_ld_pruned
+        {params.script_sif}/plink2 --bfile {params.path}data_ld_pruned --pca 10 --out {params.path}pca_results
+        rm {params.path}data_pruned.prune.in {params.path}data_ld_pruned.bim {params.path}data_ld_pruned.bed {params.path}data_ld_pruned.fam
+        """
+
+
 # Create covariates and phenotype files. In the fam file, relationship status between inidividuals is neglected, since regenie is supposed to handle this anyway
 rule create_covariates_file:
     input:
@@ -178,46 +205,6 @@ rule create_covariates_file:
         python {params.script} {params.temp_out} {input.pca} {output.covariates}
         """
 
-
-# Create a list of snps to be included in step1, which have 
-#   a) an AF greater than 0.01 in the provided cohort (acc .to the documentation this is necessary) AND
-#   b) choose randomly a maximum of 500000 SNPs to prevent very long runtimes (subsetted to exonic regions)
-#   (acc .to the documentation this is necessary). Excluded variants should definitly be kept during step 2!!!!!
-# Variants with no variance (e.g. all samples are HET or have missing GT) have to be filtered out, since those lead to an error as well
-rule plink2_get_pass_snps:
-    input:
-        zero_variance = os.path.join(config["out_dir"], "zero_variance_snps.txt"),
-        bed = os.path.join(config["out_dir"], "cohort.SNP.bed")
-    output:
-        os.path.join(config["out_dir"], "snps_regenie_step1.txt"),
-    threads: lambda wildcards, attempt: ( 5 * attempt ),
-    resources: 
-        mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
-        runtime = lambda wildcards, attempt: ( 200 * attempt ),
-    params:
-        snplist = os.path.join(config["out_dir"], "snps_regenie_step1"),
-        snplist_file = os.path.join(config["out_dir"], "snps_regenie_step1.snplist"),
-        genes_bed = config["genes_bed"],
-        bed = os.path.join(config["out_dir"], "cohort.SNP"),
-        filtered_snps = os.path.join(config["out_dir"], "filtered_snps.txt"),
-        script_sif = script_sif,
-        script = os.path.join(script_sif,"filter_snps.py"),
-    conda:
-        os.path.join(script_sif,"conda_snp.yaml")
-    shell:
-        """
-        {params.script_sif}/plink2 \
-        --bfile {params.bed} \
-        --extract range {params.genes_bed} \
-        --maf 0.01 \
-        --max-maf 0.99 \
-        --write-snplist \
-        --out {params.snplist} \
-        --threads {threads} 
-
-        python {params.script} {input.zero_variance} {params.snplist_file} {params.filtered_snps} {output}
-        rm {params.snplist_file} {params.filtered_snps}
-        """
 
 rule filter_zero_variance_snps:
     input:
@@ -261,31 +248,50 @@ rule filter_zero_variance_snps:
         }}' > {output}
         """
 
-# Perform PCA
-rule plink2_pca:
+
+
+# Create a list of snps to be included in step1, which have 
+#   a) an AF greater than 0.01 in the provided cohort (acc .to the documentation this is necessary) AND
+#   b) choose randomly a maximum of 500000 SNPs to prevent very long runtimes (subsetted to exonic regions)
+#   (acc .to the documentation this is necessary). Excluded variants should definitly be kept during step 2!!!!!
+# Variants with no variance (e.g. all samples are HET or have missing GT) have to be filtered out, since those lead to an error as well
+rule plink2_get_pass_snps:
     input:
-        os.path.join(config["out_dir"], "cohort.SNP.bed")
+        zero_variance = os.path.join(config["out_dir"], "zero_variance_snps.txt"),
+        bed = os.path.join(config["out_dir"], "cohort.SNP.bed")
     output:
-        os.path.join(config["out_dir"], "pca_results.eigenvec")
+        os.path.join(config["out_dir"], "snps_regenie_step1.txt"),
     threads: lambda wildcards, attempt: ( 5 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
         runtime = lambda wildcards, attempt: ( 200 * attempt ),
     params:
+        snplist = os.path.join(config["out_dir"], "snps_regenie_step1"),
+        snplist_file = os.path.join(config["out_dir"], "snps_regenie_step1.snplist"),
+        genes_bed = config["genes_bed"],
         bed = os.path.join(config["out_dir"], "cohort.SNP"),
-        path = directory(config["out_dir"]),
+        filtered_snps = os.path.join(config["out_dir"], "filtered_snps.txt"),
         script_sif = script_sif,
+        script = os.path.join(script_sif,"filter_snps.py"),
     conda:
         os.path.join(script_sif,"conda_snp.yaml")
     shell:
         """
-        {params.script_sif}/plink2 --bfile {params.bed} --indep-pairwise 50 5 0.2 --out {params.path}data_pruned 
-        {params.script_sif}/plink2 --bfile {params.bed} --extract {params.path}data_pruned.prune.in --make-bed --out {params.path}data_ld_pruned
-        {params.script_sif}/plink2 --bfile {params.path}data_ld_pruned --pca 10 --out {params.path}pca_results
-        rm {params.path}data_pruned.prune.in {params.path}data_ld_pruned.bim {params.path}data_ld_pruned.bed {params.path}data_ld_pruned.fam
+        {params.script_sif}/plink2 \
+        --bfile {params.bed} \
+        --extract range {params.genes_bed} \
+        --maf 0.01 \
+        --max-maf 0.99 \
+        --write-snplist \
+        --out {params.snplist} \
+        --threads {threads} 
+
+        python {params.script} {input.zero_variance} {params.snplist_file} {params.filtered_snps} {output}
+        rm {params.snplist_file} {params.filtered_snps}
         """
 
-# Perform PCA
+
+# Readjust fam file to have the same IID and FID
 rule readjust_fam:
     input:
         os.path.join(config["out_dir"], "cohort.SNP.fam")
