@@ -266,14 +266,6 @@ df_y.drop(columns=columns_to_drop_y, inplace=True)
 samples_cases = [item for item in samples_cases if item not in columns_to_drop]
 
 
-X = df[df['#CHROM']=='chrX']
-Y = df_y[df_y['#CHROM']=='chrY']
-try:
-    # Drop gnomAD_CN column from X and Y; mean coverage was calculated for autosomes
-    X.drop(columns=['gnomAD_CN'], inplace=True)
-    Y.drop(columns=['gnomAD_CN'], inplace=True)
-except:
-    pass
 
 
 

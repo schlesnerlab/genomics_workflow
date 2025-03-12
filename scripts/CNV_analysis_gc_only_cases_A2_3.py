@@ -275,11 +275,6 @@ except:
     pass
 
 
-
-# Prefilter for variants with coverage deviation between 90 and 110% in comparison to gnomAD cohort. Not for chrX / chrY
-# Filter for gnomAD_CN values between 0.9 and 1.1 --> we want a normal coverage in CNV region in gnomAD dataset! Otherwise this indicates instable regions / regions with poor mappability
-df = df[((df['gnomAD_CN']>args.gnomad_lower_cov_threshold)&(df['gnomAD_CN']<args.gnomad_upper_cov_threshold))&(df['#CHROM']!='chrX')]
-
 # Get True values, if gene list is empty!
 def is_list_only_empty_strings(lst):
     if not lst:
@@ -291,10 +286,6 @@ def is_list_only_empty_strings(lst):
         if element != '':
             return False
     return True
-
-# Split into df with and without gene intersection
-df_gene = df[~df['gene'].apply(is_list_only_empty_strings)]
-df_no_gene = df[df['gene'].apply(is_list_only_empty_strings)]
 
 # On X and Y, only variants with gene intersection are looked at
 X = X[~X['gene'].apply(is_list_only_empty_strings)]
