@@ -90,7 +90,15 @@ print(paste("Total number of outliers:", outlier_count))
 a <- ggplot(pve, aes(PC, pve)) +
   geom_bar(stat = "identity") +
   ylab("Percentage variance explained") +
-  theme_light()
+  theme_light() +
+  theme(
+    text = element_text(size = 14),        # Default text size
+    axis.title = element_text(size = 16),  # Axis labels size
+    axis.text = element_text(size = 14),   # Axis tick labels size
+    legend.title = element_text(size = 14),# Legend title size
+    legend.text = element_text(size = 12), # Legend text size
+    plot.title = element_text(size = 18, face = "bold") # Title size and bold
+  )
 
 
 
@@ -116,8 +124,19 @@ b <- ggplot(pca, aes(PC1, PC2, col = cohort)) +
   ) +
   theme_light() +
   xlab(paste0("PC1 (", signif(pve$pve[1], 3), "%)")) +
-  ylab(paste0("PC2 (", signif(pve$pve[2], 3), "%)"))
-
+  ylab(paste0("PC2 (", signif(pve$pve[2], 3), "%)")) +
+  theme(
+    text = element_text(size = 14),        # Default text size
+    axis.title = element_text(size = 16),  # Axis labels size
+    axis.text = element_text(size = 14),   # Axis tick labels size
+    legend.title = element_text(size = 14),# Legend title size
+    legend.text = element_text(size = 12), # Legend text size
+    plot.title = element_text(size = 18, face = "bold"), # Title size and bold
+    legend.position = c(0.1, 0.5),  # Moves legend inside the plot (adjust as needed)
+    legend.background = element_rect(fill = alpha("white", 0.7)), # Semi-transparent background
+    legend.key = element_rect(fill = "transparent") # No background on legend keys
+  ) +
+  guides(colour = guide_legend(override.aes = list(size = 4))) # Increase legend dot size
 
 # Create a zoomed-in PCA plot without outliers
 b_filtered <- ggplot(pca_filtered, aes(PC1, PC2, col = cohort)) +
@@ -125,7 +144,19 @@ b_filtered <- ggplot(pca_filtered, aes(PC1, PC2, col = cohort)) +
   scale_colour_manual(values = color_mapping) +
   theme_light() +
   xlab(paste0("PC1 (", signif(pve$pve[1], 3), "%)")) +
-  ylab(paste0("PC2 (", signif(pve$pve[2], 3), "%)"))
+  ylab(paste0("PC2 (", signif(pve$pve[2], 3), "%)")) +
+  theme(
+    text = element_text(size = 14),        # Default text size
+    axis.title = element_text(size = 16),  # Axis labels size
+    axis.text = element_text(size = 14),   # Axis tick labels size
+    legend.title = element_text(size = 14),# Legend title size
+    legend.text = element_text(size = 12), # Legend text size
+    plot.title = element_text(size = 18, face = "bold"), # Title size and bold
+    legend.position = c(0.90, 0.85),  # Moves legend inside the plot (adjust as needed)
+    legend.background = element_rect(fill = alpha("white", 0.7)), # Semi-transparent background
+    legend.key = element_rect(fill = "transparent") # No background on legend keys
+  ) +
+  guides(colour = guide_legend(override.aes = list(size = 4))) # Increase legend dot size
 
 
 # Save the plots
@@ -134,3 +165,4 @@ ggsave(paste0("/home/frajonas/R/PCA_LiCCA_most_recent/",disease,"/pca_plot.png")
 ggsave(paste0("/home/frajonas/R/PCA_LiCCA_most_recent/",disease,"/pca_plot_outliers_filtered.png"), plot = b_filtered, width = 9, height = 6, dpi = 600)
 # Save the outlier information
 write_tsv(outliers, paste0("/home/frajonas/R/PCA_LiCCA_most_recent/",disease,"/outliers.tsv"))
+
