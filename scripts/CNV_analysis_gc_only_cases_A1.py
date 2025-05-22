@@ -7,6 +7,8 @@ from scipy.stats import fisher_exact
 import subprocess
 import glob
 import os
+from statsmodels.stats.multitest import multipletests
+
 
 
 parser = argparse.ArgumentParser(description='Preprocess CNV file for further analysis')
@@ -64,14 +66,38 @@ def run_script_and_get_integers(script_path, *args):
     else:
         return None  # handle cases where the script returns no output
     
-def fisher_exact_test(cases_alt_allele, cases_all_allele, gnomAD_alt_allele, gnomAD_total_allele):
-    table = [
-        [cases_alt_allele, cases_all_allele],
-        [gnomAD_alt_allele, gnomAD_total_allele ]
-    ]
-    # Perform Fisher's Exact Test
-    odds_ratio, p_value = fisher_exact(table, alternative='two-sided')
+def fisher_exact_test(cases_alt_allele, cases_all_allele,
+                      gnomAD_alt_allele, gnomAD_total_allele):
+    """
+    Fisher’s exact test comparing alternate‑allele counts
+    in your cohort (“cases”) versus gnomAD.
 
+    Parameters
+    ----------
+    cases_alt_allele : int
+        Alternate‑allele count in cases.
+    cases_all_allele : int
+        Total allele count (alt + ref) in cases.
+    gnomAD_alt_allele : int
+        Alternate‑allele count in gnomAD.
+    gnomAD_total_allele : int
+        Total allele count (alt + ref) in gnomAD.
+
+    Returns
+    -------
+    float
+        Two‑sided p‑value from Fisher’s exact test.
+    """
+
+    # derive reference‑allele counts
+    cases_ref_allele  = cases_all_allele  - cases_alt_allele
+    gnomAD_ref_allele = gnomAD_total_allele - gnomAD_alt_allele
+
+    # 2×2 contingency table:        alt   ref
+    table = [[cases_alt_allele,   cases_ref_allele],
+             [gnomAD_alt_allele,  gnomAD_ref_allele]]
+
+    _, p_value = fisher_exact(table, alternative="two-sided")
     return p_value
     
 
@@ -208,7 +234,37 @@ def calculate_coverage_deviations(row):
 
 
 
+def adjust_bh_two_cols(
+    df: pd.DataFrame,
+    col_inc: str = "p_value_cov_increased",
+    col_dec: str = "p_value_cov_decreased",
+    suffix: str = "_bh_adj"
+) -> pd.DataFrame:
+    """
+    Apply Benjamini–Hochberg to two p-value columns together
+    and add the adjusted columns to the dataframe.
+    NaNs are left untouched.
+    """
+    # 1. Stack the two columns into one Series
+    combined = pd.concat([df[col_inc], df[col_dec]], ignore_index=True)
 
+    # 2. Identify valid p-values (non-NaN)
+    valid_mask = combined.notna()
+    valid_pvals = combined[valid_mask].to_numpy()
+
+    # 3. Run BH correction on the valid values
+    _, adj_pvals, _, _ = multipletests(valid_pvals, method="fdr_bh")
+
+    # 4. Put the adjusted numbers back, keeping NaNs where they were
+    adjusted_all = np.full(len(combined), np.nan, dtype=float)
+    adjusted_all[valid_mask] = adj_pvals
+
+    # 5. Split back into the two original shapes
+    n_rows = len(df)
+    df[col_inc + suffix] = adjusted_all[:n_rows]
+    df[col_dec + suffix] = adjusted_all[n_rows:]
+
+    return df
 
 
 
@@ -311,6 +367,9 @@ Y = Y[~Y['gene'].apply(is_list_only_empty_strings)]
 #One very important variable to be considered beforehand is in execute_CNV_analysis.sh, bp_around_genes. This is the amount of bp, which are additionally used for the intersection from the start and the end of genes. VERY important, since this has a direct impact on which lof values are listed in the single entries.
 
 df_gene['p_value_cov_increased'], df_gene['p_value_cov_decreased'], df_gene['cov_results_cases'], df_gene['cov_results_control'], df_gene['deviating_cases'], df_gene['deviating_controls'] = zip(*df_gene.apply(calculate_coverage_deviations, axis=1))
+df_gene = adjust_bh_two_cols(df_gene)
+
+
 # Subselection of the df"
 samples_cases = [item for item in samples_cases if item in df_gene.columns]
 
@@ -321,7 +380,7 @@ condition2 = (
     (df_gene['z_score_constraint'] >= args.constraint_z_score_threshold)
 )
 
-condition3 = (df_gene['p_value_cov_increased'] < args.p_threshold) | (df_gene['p_value_cov_decreased'] < args.p_threshold)
+condition3 = (df_gene['p_value_cov_increased_bh_adj'] < args.p_threshold) | (df_gene['p_value_cov_decreased_bh_adj'] < args.p_threshold)
 
 df_filtered = df_gene[condition1 & (condition2 | condition3)]
 
