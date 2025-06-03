@@ -1,0 +1,113 @@
+
+
+# Import packages
+import os
+import pandas as pd
+
+
+# Instantiate variables
+folder_name = {config['case_or_control']}
+# SIF-files and script folder
+
+
+
+
+##### FIXED VARIABLES
+# Read sample sheet and extract sample column -> convert to list
+df = pd.read_csv(input_sample_sheet)
+samples = df['sample'].drop_duplicates().tolist()
+
+# Path to cram files with duplicates marked
+markdups_cram_dir = f"{workdir}/results_{config['case_or_control']}/preprocessing/markduplicates"
+
+
+result_dir = os.path.join(result_dir,"variant_calling/MT_analysis/vcfs")
+result_dir_tmp = os.path.join(result_dir,"variant_calling/MT_analysis/tmp")
+
+
+
+localrules: all, postprocess_SNP_deepvariant_cohort_file
+
+
+
+# Consolidate individual samples into a GenomicsDB database
+rule call_mt_snvs:
+    input:
+        os.path.join(markdups_cram_dir,"{sample}/{sample}.md.cram"),
+    output:
+        os.path.join(result_dir_tmp,"{sample}.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(container,"gatk.sif")
+    params:
+        tmp_dir = tmp_dir,
+        ref_fasta = ref_fasta,
+    shell:
+        """
+        gatk Mutect2 \
+        -R {params.ref_fasta} \
+        -L chrM \
+        --mitochondria-mode \
+        -I {input} \
+        -O {output}
+        """
+
+
+rule postprocess_SNP_deepvariant_cohort_file:
+    input:
+        os.path.join(result_dir_tmp,"{sample}.vcf.gz"),
+    output:
+        os.path.join(result_dir,"{sample}.vcf.gz"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(container,"bcftools.sif")
+    shell:
+        """
+        bcftools annotate --set-id '%CHROM:%POS:%REF:%ALT' -O z -o {output} {input}
+        tabix -p vcf {output}
+        rm {input}
+        """
+
+
+# Merging of intersected and genotyped samples
+rule merge_mt_snvs:
+    input:
+        expand(os.path.join(result_dir,"{sample}.vcf.gz"),sample=samples)
+    output:
+        os.path.join(result_dir,"variant_calling/MT_analysis/merged.vcf.gz")
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 155000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+        partition = high_memory_queue,
+    singularity:
+        os.path.join(container,"bcftools.sif")
+    shell:
+        """
+        bcftools merge -m id -O z -o {output} {input}
+        bcftools index {output}
+        """
+
+
+rule merge_mt_snvs:
+    input:
+        os.path.join(result_dir,"variant_calling/MT_analysis/merged.vcf.gz")
+    output:
+        os.path.join(result_dir,"variant_calling/MT_analysis/heplogrep3")
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    params:
+        path_to_haplogrep = path_to_haplogrep,
+        phylogenetic_tree = phylogenetic_tree,
+    shell:
+        """
+        {params.path_to_haplogrep} classify --in {input} --out {output} --tree {params.phylogenetic_tree}
+        """

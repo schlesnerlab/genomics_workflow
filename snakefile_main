@@ -49,6 +49,8 @@ indel_hg38_dir = os.path.join(ref_dir, config["indel_hg38_dir"])
 cpp_table = config["cpp_table"]
 mappability_map =  config["mappability_map"]
 variant_catalog = config["variant_catalog"]
+phylogenetic_tree = config["phylogenetic_tree"]
+path_to_haplogrep = config["path_to_haplogrep"]
 
 
 
@@ -96,8 +98,10 @@ rule all:
         expand(os.path.join(variant_calling_CNV_GATK,"VCFfiles/{sample}-segments.vcf.gz"),sample=samples),
         os.path.join(result_dir,"variant_calling/CNV/CNV_germline.vcf.gz"),
         os.path.join(result_dir,"variant_calling/SV/SV_germline.vcf.gz"),
-        os.path.join(result_dir,"relatedness.relatedness2"), # if you want to check relationship status between individuals
-        os.path.join(result_dir,"ncRNA/done.txt"), # if you want to check ncRNA
+        os.path.join(result_dir,"relatedness.relatedness2"),
+        os.path.join(result_dir,"ncRNA/done.txt"), 
+        os.path.join(result_dir,"variant_calling/MT_analysis/heplogrep3"),
+
 
 
 # SECTION 1: SNPs AND INDELs
@@ -182,3 +186,6 @@ rule ncRNA:
         touch {output}
         """
 
+
+# SECTION 7: include MT analysis
+include: "./scripts/snakefile_mt_analysis"

@@ -40,6 +40,8 @@ indel_hg38_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/beta/Homo_sapien
 cpp_table: "/path/to/contig_ploidy_priors.tsv"
 mappability_map:  "path/to/hg38.map.fa.gz"
 variant_catalog: "path/to/variant_catalog.json"
+phylogenetic_tree: "name/of/haplogrep/tree/to/be/used/must/be/in/same/dir/as/haplogrep/exec"
+path_to_haplogrep: "path/to/haplogrep"
 
 
 #------------------------------------------------------------------------------------------------------
