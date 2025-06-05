@@ -5,7 +5,8 @@
 
 
 
-# Genomics_workflow for comparison of a case against a control cohort. Esp. suitable for larger rare disease analysis.
+# Genomics_workflow for comparison of a case against a control cohort.
+This workflow provides an integration of exisiting tools in order to check for significant enrichments of variants in case vs control cohorts. It is esp. suitable for large rare disease cohorts.
 
 This workflow has to be run in subsequent steps:
  - as input for this workflow, bam / cram files of two cohorts are necessary (cases and controls). These should be created by running the nf-core/sarek workflow in advance (other pipelines can be used, but the output folder structure should remain the same). There should be one results folder for cases and one for controls
