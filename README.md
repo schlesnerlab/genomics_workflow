@@ -17,10 +17,11 @@ For MT SNPs, haplogroups are called during the main workflow. An analysis of a h
 
 
 ## Dependencies
+### Core environment
  - Python >= 3.10.8
  - Snakemake == 7.32.4
 
-
+### Container
 In order to run the full workflow, the following singularity container should be added to the containers folder and named as indicated with a .sif suffix (in brackets version are given which are known to generate compatible formats throughout the workflow):
  - vcftools (1.17)
  - bedtools (2.30.0)
@@ -35,10 +36,13 @@ In order to run the full workflow, the following singularity container should be
  - expansion-hunter (5.0.0)
  - expansion-hunter-denovo_0.9.0 (0.9.0)
 
+### Deeprvat
 DeepRVAT preprocessing and annotation should be set up and all necessary dependencies installed, incl. annotations folder, vep cache etc. 
 
-Plink2 executable should be added to the scripts folder and named plink2
+### Additional executables
+Plink2 executable should be added to the scripts folder and named plink2.
 
+### Conda
 Conda dependencies are specified by the corresponding yaml files and can be installed beforehand or during workflow execution.
 
 
