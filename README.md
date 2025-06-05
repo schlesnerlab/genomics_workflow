@@ -19,7 +19,3 @@ This workflow has to be run in subsequent steps:
  - After having called variants cohort wide for cases and controls, a comparison can be run for each variant class individually (snakefile_cnv_analyis, snakefile_sv_analysis, snakefile_str_analysis, snakefile_snp_analysis). For SNPs (MT), in the main workflow haplogroups are called for all samples without any subanylsis.
 
 
-Necessary: plink2 executable in scripts folder
-If gene based regenie is to be run, deepRVAT preprocessing and annotation pipelines are necessary to be installed and available. deeprvat_annotation folder has to be set up in the appropriate place and plugins etc. installed
-
-Regenie v3.4.1
