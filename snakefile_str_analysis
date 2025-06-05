@@ -100,7 +100,7 @@ rule create_bed:
         fai = config["fasta_fai_file"],
         bp_around_genes = bp_around_genes
     conda:
-        'alsexom'
+        "./scripts/conda_str.yaml"
     shell:
         """
         python ./scripts/create_genes.bed.py {params.bed} {params.fai} {output} {params.bp_around_genes}
