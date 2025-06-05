@@ -171,7 +171,7 @@ if locus:
                 mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
                 runtime = lambda wildcards, attempt: ( 600 * attempt ),
             singularity:
-                "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+                os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
             shell:
                 '''
                 /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output} --target-regions {input.bed}
@@ -189,7 +189,7 @@ if locus:
                 mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
                 runtime = lambda wildcards, attempt: ( 600 * attempt ),
             singularity:
-                "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+                os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
             shell:
                 '''
                 /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output} --target-regions {input.bed}
@@ -208,7 +208,7 @@ if locus:
                 mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
                 runtime = lambda wildcards, attempt: ( 600 * attempt ),
             singularity:
-                "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+                os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
             shell:
                 '''
                 /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
@@ -225,7 +225,7 @@ if locus:
                 mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
                 runtime = lambda wildcards, attempt: ( 600 * attempt ),
             singularity:
-                "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+                os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
             shell:
                 '''
                 /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
@@ -244,7 +244,7 @@ else:
             mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
             runtime = lambda wildcards, attempt: ( 600 * attempt ),
         singularity:
-            "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+            os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
         shell:
             '''
             /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py motif --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
@@ -261,7 +261,7 @@ else:
             mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
             runtime = lambda wildcards, attempt: ( 600 * attempt ),
         singularity:
-            "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/expansion-hunter-denovo_0.9.0.sif"
+            os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
         shell:
             '''
             /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py motif --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
