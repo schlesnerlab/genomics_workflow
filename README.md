@@ -46,4 +46,11 @@ Plink2 executable should be added to the scripts folder and named plink2.
 Conda dependencies are specified by the corresponding yaml files and can be installed beforehand or during workflow execution.
 
 
-## 
+## Configuration
+Before starting, adjust the following files to your specific environment:
+ - config_cnv.yaml
+ - config_main.yaml
+ - config_str.yaml
+ - config_sv.yaml
+ - config_snp.yaml
+ - snakemake_profile_cookiecutter
