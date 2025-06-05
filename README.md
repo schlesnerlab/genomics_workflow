@@ -20,6 +20,7 @@ For MT SNPs, haplogroups are called during the main workflow. An analysis of a h
 ### Core environment
  - Python >= 3.10.8
  - Snakemake == 7.32.4
+ - Conda == 23.3.1
 
 ### Container
 In order to run the full workflow, the following singularity container should be added to the containers folder and named as indicated with a .sif suffix (in brackets version are given which are known to generate compatible formats throughout the workflow):
@@ -54,3 +55,5 @@ Before starting, adjust the following files to your specific environment:
  - config_sv.yaml
  - config_snp.yaml
  - snakemake_profile_cookiecutter
+
+If only a subset of analysis is supposed to run (e.g. only SNPs), remove unwanted output files from snakemake rule all
