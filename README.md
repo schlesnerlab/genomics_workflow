@@ -17,8 +17,8 @@ For MT SNPs, haplogroups are called during the main workflow. An analysis of a h
 
 
 ## Dependencies
- (-) Python >= 3.10.8
- (-) Snakemake == 7.32.4
+ - Python >= 3.10.8
+ - Snakemake == 7.32.4
 
 
 In order to run the full workflow, the following singularity container should be added to the containers folder and named as indicated with a .sif suffix (in brackets version are given which are known to generate compatible formats throughout the workflow):
