@@ -441,7 +441,7 @@ del coverage_pyranges
 df = df.astype({'POS': int, 'END': 'int'})
 
 # Annotate every row with the normalized mean COVERAGE (this are not CN calls!!!!!) --> If there are major deviations between this and the case samples, this presents further evidence for a potentially harmful variant
-zscore_df = pd.read_csv(args.constraint_file,, sep='\t', compression='gzip')
+zscore_df = pd.read_csv(args.constraint_file, sep='\t', compression='gzip')
 zscore_df = zscore_df[['chrom','start','end','z']]
 
 zscore_df = zscore_df.astype({'chrom': str, 'start': int, 'end': int, 'z': float})
