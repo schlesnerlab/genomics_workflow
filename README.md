@@ -6,13 +6,13 @@
 
 
 # Genomics_workflow for comparison of a case against a control cohort.
-This workflow provides an integration of exisiting tools in order to check for significant enrichments of variants in case vs control cohorts. It is esp. suitable for large rare disease cohorts.
+This workflow provides an integration of existing tools in order to check for significant enrichments of variants in case vs control cohorts. It is esp. suitable for large rare disease cohorts.
 
 
 ## Pipeline structure
-This pipeline takes aligned cram files as input. Optimally, the alignment process was done using nf-core/sarek workflow separatly on case and control cohorts, so that 2 output folders exist. If one uses another workflow to get the aligned files, it should have the same folder structure as the output.
+This pipeline takes aligned cram files as input. Optimally, the alignment process was done using nf-core/sarek workflow separately on case and control cohorts, so that 2 output folders exist. If one uses another workflow to get the aligned files, it should have the same folder structure as the output.
 
-The main workflow is then run two times, once for cases / controls. In this step, SNPs, SVs, CNVs, STRs and SNPs on MT are called and merged into multisample vcf files. When this is done, for each variant class (except for SNPs on MT) a subananalysis is run (snakefile_cnv_analyis, snakefile_sv_analysis, snakefile_str_analysis, snakefile_snp_analysis), which compares variant frequencies between cohorts. For each variant class, output files are generated for manual curation of the output, including top differences between the two cohorts.
+The main workflow is then run two times, once for cases / controls. In this step, SNPs, SVs, CNVs, STRs and SNPs on MT are called and merged into multisample vcf files. When this is done, for each variant class (except for SNPs on MT) a subanalysis is run (snakefile_cnv_analysis, snakefile_sv_analysis, snakefile_str_analysis, snakefile_snp_analysis), which compares variant frequencies between cohorts. For each variant class, output files are generated for manual curation of the output, including top differences between the two cohorts.
 For MT SNPs, haplogroups are called during the main workflow. An analysis of a haplogroup enrichment is not included so far.
 
 
