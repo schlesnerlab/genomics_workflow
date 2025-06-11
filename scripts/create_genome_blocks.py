@@ -17,9 +17,9 @@ coverage_df = pd.read_csv(args.coverage_file, sep='\t', header=None, names=['chr
 def aggregate_chromosome(group):
     # Calculate the number of blocks
     n_blocks = len(group) // 100
-    blocks = [group.iloc[i*100:(i+1)*100] for i in range(n_blocks)]  # Split into blocks of 1000
-    
-    # Handle the last block if it has fewer than 1000 entries
+    blocks = [group.iloc[i*100:(i+1)*100] for i in range(n_blocks)]  # Split into blocks of 100
+
+    # Handle the last block if it has fewer than 100 entries
     if len(group) % 100 != 0:
         blocks.append(group.iloc[n_blocks*100:])
     
