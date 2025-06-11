@@ -3,7 +3,7 @@ import sys
 
 # Check if the file paths are provided
 if len(sys.argv) != 4:
-    print("Usage: python merge_files.py <file1_path> <file2_path>")
+    print("Usage: python create_covariates.py <file1_path> <file2_path> <output_path>")
     sys.exit(1)
 
 # File paths from the arguments
@@ -13,7 +13,7 @@ file3 = sys.argv[3]
 
 with open(file3, 'r') as f:
     column_names = f.readline().strip().split()
-    column_names[0].strip('#')
+    column_names[0] = column_names[0].lstrip('#')
 
 # Read the files into pandas DataFrames
 df1 = pd.read_csv(file1, delim_whitespace=True)
