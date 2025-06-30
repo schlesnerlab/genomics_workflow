@@ -17,8 +17,8 @@ folder_name = {config['case_or_control']}
 df = pd.read_csv(input_sample_sheet)
 samples = df['sample'].drop_duplicates().tolist()
 
-# Path to cram files with duplicates marked
-markdups_cram_dir = f"{workdir}/results_{config['case_or_control']}/preprocessing/markduplicates"
+# Path to cram files with duplicates marked 
+markdups_cram_dir = mark_dup
 
 
 result_dir = os.path.join(result_dir,"variant_calling/MT_analysis/vcfs")

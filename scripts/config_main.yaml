@@ -20,6 +20,11 @@ genes: "./references/genes.bed"
 
 
 
+folder_for_recalibrated: "raw_data"  # Folder where recalibrated crams/bam/sam are stored
+folder_for_marked_duplicates: "marked_duplicates"  # Folder where marked duplicates are stored
+
+
+
 # Specify file paths
 #------------------------------------------------------------------------------------------------------
 cache_and_temp: "/dev/shm"

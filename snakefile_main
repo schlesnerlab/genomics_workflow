@@ -63,7 +63,8 @@ with open(input_sample_sheet) as f:
 n_samples = len(samples)
 
 # Path to recalibrated cram files
-raw_data = "./raw_data"
+raw_data = os.path.join(work_dir,config["folder_for_recalibrated"])
+mark_dup = os.path.join(work_dir,config["folder_for_marked_duplicates"])
 alignment_format = config["alignment_format"]
 
 # Directory to store haplotypecaller results
@@ -88,7 +89,7 @@ tmp_dir = os.environ["TMPDIR"]
 if config["regional_analysis"] == "yes":
     input_file_directory = raw_data
 else:
-    input_file_directory = "./raw_data_regional"
+    input_file_directory = os.path.join(work_dir,"raw_data_regional")
 
 
 # RULES
