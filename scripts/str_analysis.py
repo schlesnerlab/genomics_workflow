@@ -104,31 +104,57 @@ def sum_up(lst):
 def all_values_identical(row, columns):
     return len(set(row[columns])) == 1
 
-def perform_statistical_testing(df, case, control):
-    #case_indices = [df.columns.get_loc(c) for c in case if c in df.columns]
-    #control_indices = [df.columns.get_loc(c) for c in control if c in df.columns]
+
+
+def perform_statistical_testing(df, case_cols, control_cols, fam_lookup):
+    # 1) load sample→family map for cases
+    
+    # any case sample not in the file stays its own family
+    def get_family(s): return fam_lookup.get(s, s)
+
+    def choose_value(vals):
+        """Always return the highest numeric value (or NaN if none)."""
+        v = pd.to_numeric(vals, errors='coerce').dropna()
+        if v.empty:
+            return np.nan
+        return v.max()
+
     p_values = []
-    for index, row in df.iterrows():
-        #Create pd series from values
-        series_case = pd.to_numeric(row[case], errors='raise')
-        series_control = pd.to_numeric(row[control], errors='raise')
 
-        # Test, if values are normal distributed in each row
-        #case_normal = stats.kstest(series_case, 'norm')[1] #stat, p = stats.kstest(series, 'norm')
-        #control_normal = stats.kstest(series_control, 'norm')[1]
+    # pre‐compute for speed
+    case_fams = [get_family(s) for s in case_cols]
 
-        ## Always perform Mann-Whitney U test - safer; if normal distribution is given, t-test theoretically can be performed
-        # If there is a normal distribution in case and control, perform t-test. Otherwise perform _mann_whitney_u-test
-        #if case_normal > 0.05 and control_normal > 0.05:
-        #    p_values.append(ttest_ind(series_case, series_control)[1])
-        #else:
-        p_values.append(mannwhitneyu(series_case, series_control)[1])
-    
-    # After calculating all p-values, adjust for multiple testing
-    
-    corrected_p_values = smm.multipletests(p_values, alpha=0.05, method='fdr_bh')[1]
+    for _, row in df.iterrows():
+        # 2) collapse case values per family
+        case_vals = row[case_cols]
+        # map sample→family→list of vals
+        fam_to_vals = {}
+        for samp, fam in zip(case_cols, case_fams):
+            fam_to_vals.setdefault(fam, []).append(case_vals[samp])
+        # pick one per family
+        collapsed = [choose_value(vals) for vals in fam_to_vals.values()]
+        # drop NaNs
+        series_case = pd.Series(collapsed).dropna().astype(float)
 
-    return corrected_p_values
+        # 3) controls as before
+        series_control = pd.to_numeric(row[control_cols], errors='coerce').dropna().astype(float)
+
+        # 4) test (if both sides have at least one value)
+        if len(series_case) > 0 and len(series_control) > 0:
+            p = mannwhitneyu(series_case, series_control, alternative='two-sided').pvalue
+        else:
+            p = np.nan
+
+        p_values.append(p)
+
+    # 5) BH adjustment
+    p_adj = smm.multipletests(p_values, alpha=0.05, method='fdr_bh')[1]
+
+    return p_values, p_adj
+
+
+
+
 
 def is_not_excluded(value):
     if value == None: #value == 0 or value == [0] or value == [0, 0] or 
@@ -148,6 +174,7 @@ parser.add_argument('--min', type=str, help='Name of the min p-values STR file')
 parser.add_argument('--max', type=str, help='Name of the max p-values STR file')
 parser.add_argument('--p', type=str, help='Name of the unique p-values STR file')
 parser.add_argument('--only_cases', type=str, help='Name of the file containing variants only present in cases')
+parser.add_argument('--family_file_cases', type=str, help='Name of the family file for cases, if available')
 
 # Parse command-line arguments
 args = parser.parse_args()
@@ -165,6 +192,10 @@ outfile_min = args.min
 outfile_max = args.max
 significant_p_values_with_locus = args.p
 
+
+
+fam_df = pd.read_csv(family_file_cases, sep='\t', names=['SampleID','FamilyID'], header=None)
+fam_lookup = dict(zip(fam_df['SampleID'], fam_df['FamilyID']))
 
 
 
@@ -413,8 +444,8 @@ result_df_min.dropna(axis=0, inplace=True)
 # ## Perform statistical testing on STRs
 
 # Calculate p_values for min, max and sum of STRs
-p_values_min = perform_statistical_testing(result_df_min, [f'STR_{i}_min' for i in samples_case], [f'STR_{i}_min' for i in samples_control])
-p_values_max = perform_statistical_testing(result_df_max, [f'STR_{i}_max' for i in samples_case], [f'STR_{i}_max' for i in samples_control])
+p_values_min = perform_statistical_testing(result_df_min, [f'STR_{i}_min' for i in samples_case], [f'STR_{i}_min' for i in samples_control], fam_lookup)
+p_values_max = perform_statistical_testing(result_df_max, [f'STR_{i}_max' for i in samples_case], [f'STR_{i}_max' for i in samples_control], fam_lookup)
 
 # Create new dfs with position-code, filter for significant p-values and write results out
 df_STR_p_values_min = pd.DataFrame({'position': result_df_min['position-code'], 'p_values': p_values_min, 'mean_cases': result_df_min['mean_cases_min'], 'mean_control': result_df_min['mean_control_min'], 'max_cases': result_df_min['max_cases_min'], 'max_control': result_df_min['max_control_min']})

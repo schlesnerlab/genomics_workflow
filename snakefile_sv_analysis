@@ -81,10 +81,11 @@ rule case_control:
         case_calls = config["case_calls"],
         control_calls = config["control_calls"],
         samples_to_exclude = config["samples_to_exclude"],
-        constraint_file = config["constraint_file"]
+        constraint_file = config["constraint_file"],
+        family_file_cases = config["family_file_cases"]
     shell:
         """
-        python ./scripts/SV_analysis_gc.py --folder {params.outdir} --case_calls {params.case_calls} --control_calls {params.control_calls} --samples_to_exclude {params.samples_to_exclude} --coverage {input.coverage_file} --constraint {params.constraint_file}
+        python ./scripts/SV_analysis_gc.py --folder {params.outdir} --case_calls {params.case_calls} --control_calls {params.control_calls} --samples_to_exclude {params.samples_to_exclude} --coverage {input.coverage_file} --constraint {params.constraint_file}  --family_file_cases {params.family_file_cases}
         """
 
 
@@ -157,10 +158,11 @@ rule autosomes_genes_only_cases:
         constraint_file = config["constraint_file"],
         gnomad_lower_cov_threshold = config["gnomad_lower_cov_threshold"],
         gnomad_upper_cov_threshold = config["gnomad_upper_cov_threshold"],
-        p_threshold = config["p_threshold"]
+        p_threshold = config["p_threshold"],
+        family_file_cases = config["family_file_cases"]
     shell:
         """
-        python ./scripts/SV_analysis_gc_only_cases_A1.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
+        python ./scripts/SV_analysis_gc_only_cases_A1.py --folder {params.outdir} --family_file_cases {params.family_file_cases} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
         """
 
 
@@ -196,10 +198,11 @@ rule gonosomes_only_cases:
         constraint_file = config["constraint_file"],
         gnomad_lower_cov_threshold = config["gnomad_lower_cov_threshold"],
         gnomad_upper_cov_threshold = config["gnomad_upper_cov_threshold"],
-        p_threshold = config["p_threshold"]
+        p_threshold = config["p_threshold"],
+        family_file_cases = config["family_file_cases"]
     shell:
         """
-        python ./scripts/SV_analysis_gc_only_cases_A2_3.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
+        python ./scripts/SV_analysis_gc_only_cases_A2_3.py --folder {params.outdir} --family_file_cases {params.family_file_cases} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
         """
 
 
@@ -234,9 +237,10 @@ rule autosomes_no_genes_only_cases:
         constraint_file = config["constraint_file"],
         gnomad_lower_cov_threshold = config["gnomad_lower_cov_threshold"],
         gnomad_upper_cov_threshold = config["gnomad_upper_cov_threshold"],
-        p_threshold = config["p_threshold"]
+        p_threshold = config["p_threshold"],
+        family_file_cases = config["family_file_cases"]
     shell:
         """
-        python ./scripts/SV_analysis_gc_only_cases_A4.py --folder {params.outdir} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
+        python ./scripts/SV_analysis_gc_only_cases_A4.py --folder {params.outdir} --family_file_cases {params.family_file_cases} --pLI_treshold {params.pLI_treshold} --lof_z_score_threshold {params.lof_z_score_threshold} --constraint_z_score_threshold {params.constraint_z_score_threshold} --n_non_reference_min {params.n_non_reference_min} --case_crams {params.case_crams} --control_crams {params.control_crams} --samples_to_exclude {params.samples_to_exclude} --cov_hom_del {params.cov_hom_del} --cov_het_del {params.cov_het_del} --cov_het_dup {params.cov_het_dup} --cov_hom_dup {params.cov_hom_dup} --coverage_file {input.coverage_file} --constraint_file {params.constraint_file} --gnomad_lower_cov_threshold {params.gnomad_lower_cov_threshold} --gnomad_upper_cov_threshold {params.gnomad_upper_cov_threshold} --p_threshold {params.p_threshold}
         """
 

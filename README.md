@@ -57,3 +57,7 @@ Before starting, adjust the following files to your specific environment:
  - snakemake_profile_cookiecutter
 
 If only a subset of analysis is supposed to run (e.g. only SNPs), remove unwanted output files from snakemake rule all
+
+
+## Family file:
+Tsv file with two columns: sampleID, FamilID

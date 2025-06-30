@@ -35,6 +35,7 @@ container = "./container"
 ref_dir = config["ref_dir_gatk"]
 
 ref_fasta = os.path.join(ref_dir, config["ref_fasta"])
+ref_fasta_fai = ref_fasta + ".fai"
 ref_dict = os.path.join(ref_dir, config["ref_dict"])
 intervals_list = os.path.join(ref_dir, config["intervals_list"])
 intervals_list_dir = os.path.join(ref_dir, config["intervals_list_dir"])
@@ -51,6 +52,7 @@ mappability_map =  config["mappability_map"]
 variant_catalog = config["variant_catalog"]
 phylogenetic_tree = config["phylogenetic_tree"]
 path_to_haplogrep = config["path_to_haplogrep"]
+genes = config["genes"]  # Bed file of gene coordinates
 
 
 
@@ -61,7 +63,7 @@ with open(input_sample_sheet) as f:
 n_samples = len(samples)
 
 # Path to recalibrated cram files
-input_file_directory = "./raw_data"
+raw_data = "./raw_data"
 alignment_format = config["alignment_format"]
 
 # Directory to store haplotypecaller results
@@ -83,6 +85,12 @@ tmp_dir = os.environ["TMPDIR"]
 
 
 
+if config["regional_analysis"] == "yes":
+    input_file_directory = raw_data
+else:
+    input_file_directory = "./raw_data_regional"
+
+
 # RULES
 localrules: all, queue, mapping, map_index_to_sample, compress_vcf_intersected_CNV_files, compress_SV_gridss_files, compress_vcf_intersected_SV_files, compress_SNP_ALS_vcf, compress_SNP_ALS_deepvariant_vcf, stupid
 
@@ -101,6 +109,99 @@ rule all:
         os.path.join(result_dir,"relatedness.relatedness2"),
         os.path.join(result_dir,"ncRNA/done.txt"), 
         os.path.join(result_dir,"variant_calling/MT_analysis/haplogrep3"),
+
+
+
+# SECTION 0: Preprocessing, necessary for regional analysis
+
+if config["regional_analysis"] == "yes":
+    if config["region_or_genes"] == "regions":
+
+
+        rule preprocess_regional_analysis:
+            input:
+                os.path.join(raw_data,"{sample}.{alignment_format}"),
+            output:
+                os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+            threads: lambda wildcards, attempt: ( 1 * attempt ),
+            resources: 
+                mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+                runtime = lambda wildcards, attempt: ( 120 ),
+            singularity:
+                os.path.join(container,"samtools.sif")
+            params:
+                bed_file = config["regions_bed_file"],
+                fasta = ref_fasta,
+            shell:
+                """
+                samtools view \
+                -T {params.fasta} \
+                -L {params.bed_file} \
+                -C \
+                -o {output} \
+                {input}
+
+                # 3) Index the new CRAM 
+                samtools index {output}
+                """
+
+
+    elif config["region_or_genes"] == "genes":
+    
+
+        rule preprocess_regional_analysis_genes:
+            input:
+                os.path.join(raw_data,"{sample}.{alignment_format}"),
+            output:
+                os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+            threads: lambda wildcards, attempt: ( 1 * attempt ),
+            resources: 
+                mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+                runtime = lambda wildcards, attempt: ( 120 ),
+            conda:
+                os.path.join(script_sif,"conda_snp.yaml")
+            params:
+                gene_list = config["genes_list_file"],
+                fasta = ref_fasta,
+                kbp_ext = config["kbp_extension"],
+                bed_file = genes,
+            shell:
+                """
+                # 1) Filter to only genes in GENE_LIST
+                #    Build an awk lookup of gene → true, then select only lines where $4 is in that set.
+                awk '
+                NR==FNR { keep[$1]=1; next }
+                $4 in keep
+                ' {params.gene_list} {params.bed_file} > ./filtered.bed
+
+                # 2) Extend by KBP_EXT*1000 bp, clipping to chromosome bounds.
+                #    bedtools slop will automatically floor at 0 and cap at chrom size if you pass -g.
+                #    It reads only the first two columns from the .fai (chr & size).
+                bedtools slop \
+                -i ./filtered.bed \
+                -g {params.fasta}.fai \
+                -b $(( {params.kbp_ext} * 1000 )) \
+                > ./extended.bed
+
+
+                samtools view \
+                -T {params.fasta} \
+                -L ./extended.bed \
+                -C \
+                -o {output} \
+                {input}
+
+                # 3) Index the new CRAM 
+                samtools index {output}
+
+                rm ./filtered.bed ./extended.bed
+                """        
+
+
+
+    else:
+        raise ValueError("Please specify either 'regions' or 'genes' in the config file under 'region_or_genes'.")
+    
 
 
 

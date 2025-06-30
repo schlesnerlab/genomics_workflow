@@ -116,7 +116,7 @@ b = (n_aff - intervals["n_aff"]).astype(np.uintp).to_numpy()
 c = intervals["n_unaff"].to_numpy(np.uintp)
 d = (n_unaff - intervals["n_unaff"]).astype(np.uintp).to_numpy()
 
-intervals["p_value_fam_adjusted"] = pvalue_npy(a, b, c, d)[2]
+intervals["p_value_fam_adjusted_wo_multiple_testing_correction"] = pvalue_npy(a, b, c, d)[2]
 
 # In this analysis, affected family members are listed, but not adjusted for in the p-value calculation!!!!
 intervals.to_csv(args.output, sep="\t", index=False)

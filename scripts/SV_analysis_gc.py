@@ -12,6 +12,8 @@ from scipy.stats import mannwhitneyu
 from pathlib import Path
 import pyranges as pr
 import argparse
+from collections import defaultdict
+
 
 
 
@@ -23,6 +25,7 @@ parser.add_argument('--control_calls', type=str, help='Control ploidy calls')
 parser.add_argument('--samples_to_exclude', type=str, help='File with samples to exclude')
 parser.add_argument('--coverage', type=str, help='File path to the coverage file')
 parser.add_argument('--constraint', type=str, help='File path to the constraint file')
+parser.add_argument('--family_file_cases', type=str, help='File path to the family file for cases')
 
 
 args = parser.parse_args()
@@ -93,20 +96,64 @@ def custom_agg_lof(series, high=True):
     return max(all_values) if high else min(all_values)
 
 
-def perform_statistical_testing(df, case, control):
+def perform_statistical_testing(df, case_cols, control_cols, fam_lookup):
+    # 1) load sample→family map for cases
+    
+    # any case sample not in the file stays its own family
+    def get_family(s): return fam_lookup.get(s, s)
+
+    def choose_value(vals):
+        """Priority codes:  
+        2 = any 0,  
+        1 = any 1 or >2,  
+        0 = any 2,  
+        -1 = otherwise (missing)."""
+        # convert to numeric, forcing NaN for non-numeric
+        v = pd.to_numeric(vals, errors='coerce')
+        # 1) any zero? → priority 2
+        if (v == 0).any():
+            return 2
+        # 2) any 1 or >2? → priority 1
+        if ((v == 1) | (v > 2)).any():
+            return 1
+        # 3) any 2? → priority 0
+        if (v == 2).any():
+            return 0
+        # 4) otherwise → priority -1
+        return -1
+
     p_values = []
-    for index, row in df.iterrows():
-        #Create pd series from values and exclude missing GTs
-        series_case = pd.to_numeric(row[case], errors='raise').dropna()
-        series_control = pd.to_numeric(row[control], errors='raise').dropna()
 
-        p_values.append(mannwhitneyu(series_case, series_control)[1])
-    
-    # After calculating all p-values, adjust for multiple testing
-    
-    corrected_p_values = smm.multipletests(p_values, alpha=0.05, method='fdr_bh')[1]
+    # pre‐compute for speed
+    case_fams = [get_family(s) for s in case_cols]
 
-    return p_values, corrected_p_values
+    for _, row in df.iterrows():
+        # 2) collapse case values per family
+        case_vals = row[case_cols]
+        # map sample→family→list of vals
+        fam_to_vals = {}
+        for samp, fam in zip(case_cols, case_fams):
+            fam_to_vals.setdefault(fam, []).append(case_vals[samp])
+        # pick one per family
+        collapsed = [choose_value(vals) for vals in fam_to_vals.values()]
+        # drop NaNs
+        series_case = pd.Series(collapsed).dropna().astype(float)
+
+        # 3) controls as before
+        series_control = pd.to_numeric(row[control_cols], errors='coerce').dropna().astype(float)
+
+        # 4) test (if both sides have at least one value)
+        if len(series_case) > 0 and len(series_control) > 0:
+            p = mannwhitneyu(series_case, series_control, alternative='two-sided').pvalue
+        else:
+            p = np.nan
+
+        p_values.append(p)
+
+    # 5) BH adjustment
+    p_adj = smm.multipletests(p_values, alpha=0.05, method='fdr_bh')[1]
+
+    return p_values, p_adj
 
 
 # Function to process each row of df to add gnomAD_CN
@@ -337,13 +384,15 @@ df = df[df['#CHROM']!='chrY']
 
 
 
+fam_df = pd.read_csv(family_file_cases, sep='\t', names=['SampleID','FamilyID'], header=None)
+fam_lookup = dict(zip(fam_df['SampleID'], fam_df['FamilyID']))
 
 
 
 
 # Calculate p_values
 if len(df) > 0:
-    p_values, p_values_adjusted = perform_statistical_testing(df, samples_cases, samples_control)
+    p_values, p_values_adjusted = perform_statistical_testing(df, samples_cases, samples_control, fam_lookup)
     df['p_values'] = p_values
     df['p_values_adjusted'] = p_values_adjusted
     # Filter for significant positions
@@ -352,7 +401,7 @@ else:
     df['p_values'] = np.nan
     df['p_values_adjusted'] = np.nan
 if len(df_y) > 0:
-    p_values_y, p_values_adjusted_y = perform_statistical_testing(df_y, [col for col in samples_cases if col in df_y.columns], [col for col in samples_control if col in df_y.columns])
+    p_values_y, p_values_adjusted_y = perform_statistical_testing(df_y, [col for col in samples_cases if col in df_y.columns], [col for col in samples_control if col in df_y.columns], fam_lookup)
     df_y['p_values'] = p_values_y
     df_y['p_values_adjusted'] = p_values_adjusted_y
     df_y = df_y[df_y['p_values_adjusted']<0.05]

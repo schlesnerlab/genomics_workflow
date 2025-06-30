@@ -55,9 +55,10 @@ rule str:
         controls = config["str_control_file"],
         documentation = config["documentation"],
         reference_file = config["reference_file"],
+        family_file_cases = config["family_file_cases"]
     shell:
         """
-        python ./scripts/str_analysis.py --samples_to_exclude {params.samples_to_exclude} --cases {params.cases} --controls {params.controls} --documentation {params.documentation} --reference_file {params.reference_file} --min {output.min} --max {output.max} --p {output.p} --only_cases {output.only_cases}
+        python ./scripts/str_analysis.py --samples_to_exclude {params.samples_to_exclude} --family_file_cases {params.family_file_cases} --cases {params.cases} --controls {params.controls} --documentation {params.documentation} --reference_file {params.reference_file} --min {output.min} --max {output.max} --p {output.p} --only_cases {output.only_cases}
         """
 
 

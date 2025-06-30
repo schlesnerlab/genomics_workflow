@@ -10,6 +10,7 @@ import glob
 import os
 import csv
 from statsmodels.stats.multitest import multipletests
+from collections import defaultdict
 
 
 
@@ -33,6 +34,7 @@ parser.add_argument('--constraint_file', type=str, help='Constraint file for the
 parser.add_argument('--gnomad_lower_cov_threshold', type=float, help='Lower threshold for gnomAD coverage')
 parser.add_argument('--gnomad_upper_cov_threshold', type=float, help='Upper threshold for gnomAD coverage')
 parser.add_argument('--p_threshold', type=str, help='Threshold for accepting p-values')
+parser.add_argument('--family_file_cases', type=str, help='Family file for cases')
 
 
 
@@ -220,16 +222,86 @@ def calculate_coverage_deviations(row):
     alt_allele_control_less = len([item for item in results1 if item < cov_het_del and item > cov_hom_del]) + 2 * len([item for item in results1 if item <= cov_hom_del])
 
 
-    alt_allele_cases_more = len([item for item in results_cases if item > cov_het_dup and item < cov_hom_dup]) + 2 * len([item for item in results_cases if item >= cov_hom_dup])
-    alt_allele_cases_less = len([item for item in results_cases if item < cov_het_del and item > cov_hom_del]) + 2 * len([item for item in results_cases if item <= cov_hom_del])
-    total_allele_cases = n_cases * 2
 
-    p_value_cov_increased = fisher_exact_test(alt_allele_cases_more, total_allele_cases, alt_allele_control_more, total_allele_control)
-    p_value_cov_decreased = fisher_exact_test(alt_allele_cases_less, total_allele_cases, alt_allele_control_less, total_allele_control)
-    list_to_return = results_cases
-    deviating_cases = deviating_samples_cases
 
-    return p_value_cov_increased, p_value_cov_decreased, list_to_return, results1, deviating_cases, deviating_samples_control
+
+    # 2) group deviating ratios by family
+    fam_to_ratios = defaultdict(list)
+    fam_to_samples = defaultdict(list)
+
+
+    
+    def get_family(sample_id):
+        """
+        Map a sample to its family. 
+        If missing, returns the sample_id itself (unrelated).
+        """
+        return fam_lookup.get(sample_id, sample_id)
+
+
+    for samp, ratio in zip(deviating_samples_cases, results_cases):
+        fam = get_family(samp)
+        fam_to_ratios[fam].append(ratio)
+        fam_to_samples[fam].append(samp)
+
+    # 3) pick one ratio per family by priority
+    def choose_ratio(vs):
+        # A) extreme: <0.2 or >2
+        for r in vs:
+            if r < 0.2 or r > 2:
+                return r
+        # B) moderate: 0.2–0.6 or 1.4–2.0
+        for r in vs:
+            if (0.2 <= r < 0.6) or (1.4 < r <= 2):
+                return r
+        # C) mid: 0.6–1.4
+        for r in vs:
+            if 0.6 <= r <= 1.4:
+                return r
+        return vs[0]
+
+    # 4) build collapsed lists (one ratio & one sample per family)
+    collapsed_cases_ratios = []
+    collapsed_cases_samples = []
+    for fam, ratios in fam_to_ratios.items():
+        chosen = choose_ratio(ratios)
+        collapsed_cases_ratios.append(chosen)
+        # pick a sample that had that chosen ratio
+        samp = fam_to_samples[fam][ratios.index(chosen)]
+        collapsed_cases_samples.append(samp)
+
+    # --- DO NOT overwrite n_cases! use the original for allele totals ---
+
+    # 5) recompute case allele counts using the *collapsed* ratios
+    alt_allele_cases_more = (
+        sum(1 for r in collapsed_cases_ratios if cov_het_dup < r < cov_hom_dup)
+    + 2*sum(1 for r in collapsed_cases_ratios if r >= cov_hom_dup)
+    )
+    alt_allele_cases_less = (
+        sum(1 for r in collapsed_cases_ratios if cov_het_del < r < cov_hom_del)
+    + 2*sum(1 for r in collapsed_cases_ratios if r <= cov_hom_del)
+    )
+    total_allele_cases = (n_cases - (len(deviating_samples_cases) - len(collapsed_cases_samples))) * 2
+
+    # 6) run your Fisher‐tests
+    p_value_cov_increased = fisher_exact_test(
+        alt_allele_cases_more, total_allele_cases,
+        alt_allele_control_more, total_allele_control
+    )
+    p_value_cov_decreased = fisher_exact_test(
+        alt_allele_cases_less, total_allele_cases,
+        alt_allele_control_less, total_allele_control
+    )
+
+    # 7) return: keep original n_cases-derived logic but with collapsed lists
+    return (
+        p_value_cov_increased,
+        p_value_cov_decreased,
+        collapsed_cases_ratios,   # one ratio per family
+        results1,                 # original per-control ratios
+        collapsed_cases_samples,  # one sample per family
+        deviating_samples_control # original list of deviating controls
+    )
 
 
 
@@ -353,6 +425,10 @@ Y = Y[~Y['gene'].apply(is_list_only_empty_strings)]
 
 
 
+
+fam_df = pd.read_csv(args.family_file_cases, sep='\t',
+                     names=['SampleID','FamilyID'], header=None)
+fam_lookup = dict(zip(fam_df['SampleID'], fam_df['FamilyID']))
 
 
 ### Analysis 1: Analysis of positions intersecting a gene 

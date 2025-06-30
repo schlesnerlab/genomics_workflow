@@ -4,6 +4,7 @@ high_memory_queue: "epyc-mem"
 container: "./container"
 
 samples_to_exclude: "path/to/file/with/samples/to/exclude"
+family_file_cases: "/path/to/family_file"
 
 
 str_case_file: "./results_case/variant_calling/merged_STR.vcf.gz"
