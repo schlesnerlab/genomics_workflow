@@ -19,3 +19,5 @@ dependencies:
   - pytorch                # PyTorch framework (provides torch, torch.nn, torch.optim)
   - torchvision            # Optional, for additional PyTorch utilities
   - samtools               # For SAM/BAM file operations
+  - fisher
+  

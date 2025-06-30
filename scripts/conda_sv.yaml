@@ -1,4 +1,4 @@
-name: cnv_env
+name: sv_env
 channels:
   - conda-forge
   - bioconda

@@ -1,0 +1,36 @@
+# Import packages
+import os
+
+# Define config file
+configfile: "./scripts/config_mt_roh.yaml"
+
+
+
+rule all:
+    input:
+        config[mt_output],
+
+
+localrules: mt_roh_analysis
+
+
+rule mt_roh_analysis:
+    input:
+        cases = config[mt_case_file],
+        controls = config[mt_control_file],
+    output:
+        config[mt_output]
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    params:
+        family_ids = config["family_file_cases"],
+    conda:
+        os.path.join(script_sif,"conda_mt_roh.yaml")
+    shell:
+        """
+        python ./scripts/MT_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --output {output}
+        """
+
+

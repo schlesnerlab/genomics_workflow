@@ -45,12 +45,13 @@ script_sif = "./scripts"
 
 
 
-localrules: create_covariates_file, create_phenotype_file, deeprvat_preprocessing, deeprvat_annotation, readjust_fam, embed_anno
+localrules: create_covariates_file, create_phenotype_file, deeprvat_preprocessing, deeprvat_annotation, readjust_fam, embed_anno, prepare_fam_for_roh
 
 rule all:
     input:
         os.path.join(config["out_dir"], "snp.regenie"),
         expand(config["out_dir"], "snp_gene_{anno_file_wildcards}.regenie", anno_file_wildcards=anno_file_wildcards),
+#        os.path.join(config["out_dir_roh"], "roh_results.tsv"), # if roh analysis is desired, uncomment this line
 
 
 
@@ -551,3 +552,120 @@ rule regenie_step2_gene_burden:
         --mask-def {params.mask}
         """
 
+
+
+
+
+
+
+
+
+
+
+####### ROH ANALYSIS #######
+
+rule prepare_fam_for_roh:
+    input:
+        os.path.join(config["out_dir"],"cohort.SNP.vcf.gz")
+    output:
+        os.path.join(config["out_dir_roh"], "correct.fam"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 1000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    conda:
+        os.path.join(script_sif,"conda_snp.yaml")
+    run:
+        # Open the target TSV for writing
+        with open(output[0], 'w') as out:
+            # First emit all controls (last column = 1)
+            for name in controls:
+                out.write(f"{name}\t{name}\t0\t0\t0\t1\n")
+            # Then all cases        (last column = 2)
+            for name in cases:
+                out.write(f"{name}\t{name}\t0\t0\t0\t2\n")
+
+
+rule roh_analysis:
+    input:
+        vcf = os.path.join(config["out_dir"],"cohort.SNP.vcf.gz"),
+        correct_fam = os.path.join(config["out_dir_roh"], "correct.fam"),
+    output:
+        os.path.join(config["out_dir_roh"], "roh.hom.summary"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+    params:
+        out_dir = config["out_dir_roh"],
+        plink_executable = config["plink"],
+    conda:
+        os.path.join(script_sif,"conda_snp.yaml")
+    shell:
+        """
+        # 1. convert VCF → PLINK (all samples at once)
+        {params.plink_executable} --make-bed \
+        --vcf {input.vcf} \
+                --double-id \
+                --vcf-half-call 'm' \
+            --out {params.out_dir}
+
+
+        {params.plink_executable} --bfile params.{out_dir} \
+            --fam   {input.correct_fam} \
+            --homozyg \
+            --homozyg-window-snp 50  --homozyg-snp 50 \
+            --homozyg-kb 1500        --homozyg-gap 1000 \
+            --homozyg-density 50     --homozyg-window-missing 5 \
+            --homozyg-window-het 1 \
+            --allow-no-sex \
+            --out   params.{out_dir}/roh
+        """
+
+
+rule post_analysis_roh:
+    input:
+        roh_summary = os.path.join(config["out_dir_roh"], "roh.hom.summary"),
+    output:
+        os.path.join(config["out_dir_roh"], "roh_results.tsv"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources:
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    params:
+        roh_processed = os.path.join(config["out_dir_roh"], "roh_hom_summary.txt.gz"),
+        len_cases = len(cases),
+        len_controls = len(controls),
+        roh_hom = os.path.join(config["out_dir_roh"], "roh.hom"),
+        family_ids = config["family_file_cases"],
+    conda:
+        os.path.join(script_sif,"conda_snp.yaml")
+    shell:
+        """
+        awk '
+        BEGIN {
+            # Split on any run of space/tab, output with a single space
+            FS = "[ \t]+"; OFS = " "
+        }
+        NR==1 {
+            # On the header line, remember which fields are AFF and UNAFF
+            for (i=1; i<=NF; i++) {
+            if ($i=="AFF")   aff_col = i
+            if ($i=="UNAFF") unaff_col = i
+            }
+            print   # always keep header
+            next
+        }
+        {
+            # Only keep rows where NOT both AFF and UNAFF are zero
+            if (!($aff_col == "0" && $unaff_col == "0")) {
+            $1 = $1   # rebuild $0 with normalized OFS
+            print
+            }
+        }
+        ' {input.roh_summary} | gzip > {params.roh_processed}
+
+        
+
+        python {script_sif}/ROH_analysis.py --input {params.roh_processed} --roh.hom {params.roh_hom} --family {params.family_ids} --len_cases {params.len_cases} --len_controls {params.len_controls} --output {output}
+        """

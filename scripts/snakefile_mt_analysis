@@ -99,7 +99,7 @@ rule merge_mt_snvs:
     input:
         os.path.join(result_dir,"variant_calling/MT_analysis/merged.vcf.gz")
     output:
-        os.path.join(result_dir,"variant_calling/MT_analysis/heplogrep3")
+        os.path.join(result_dir,"variant_calling/MT_analysis/haplogrep3")
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),

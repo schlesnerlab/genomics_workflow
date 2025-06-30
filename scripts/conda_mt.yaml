@@ -1,0 +1,17 @@
+name: mt_roh_env
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.9             # Specify Python version
+  - pandas                 # For data manipulation
+  - numpy                  # For numerical operations
+  - scipy                  # Statistical functions including t-tests
+  - statsmodels            # Statistical models and hypothesis tests
+  - argparse               # Argument parsing (comes with Python base)
+  - csv                    # CSV reading/writing (comes with Python base)
+  - pathlib                # Path manipulations (comes with Python base)
+  - subprocess             # Subprocess management (comes with Python base)
+  - glob                   # File pattern matching (comes with Python base)
+  - os                     # Operating system interface (comes with Python base)
+  - fisher_exact           # From scipy.stats for Fisher's exact test

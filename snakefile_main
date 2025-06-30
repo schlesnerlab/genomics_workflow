@@ -92,7 +92,7 @@ localrules: all, queue, mapping, map_index_to_sample, compress_vcf_intersected_C
 rule all:
     input:
         os.path.join(variant_calling_deepvariant_dir,"cohort.SNP_QC_norm.vcf.gz"),
-        os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final_QC_norm.vcf.gz"),
+        #os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final_QC_norm.vcf.gz"),
         os.path.join(result_dir,"variant_calling/merged_STR.vcf.gz"),
         expand(os.path.join(result_dir,"variant_calling/STR/denovo/{sample}.str_profile.json"),sample=samples),
         expand(os.path.join(variant_calling_CNV_GATK,"VCFfiles/{sample}-segments.vcf.gz"),sample=samples),
@@ -100,7 +100,7 @@ rule all:
         os.path.join(result_dir,"variant_calling/SV/SV_germline.vcf.gz"),
         os.path.join(result_dir,"relatedness.relatedness2"),
         os.path.join(result_dir,"ncRNA/done.txt"), 
-        os.path.join(result_dir,"variant_calling/MT_analysis/heplogrep3"),
+        os.path.join(result_dir,"variant_calling/MT_analysis/haplogrep3"),
 
 
 

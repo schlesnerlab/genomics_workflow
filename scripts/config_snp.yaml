@@ -32,6 +32,8 @@ config_deeprvat_annotation: "./results/snp/deeprvat_annotation/config/deeprvat_a
 genes_bed: "./references/genes.bed"
 
 
-
+out_dir_roh: "./results/roh"
+plink: "/path/to/plink:1.9.executable"
+family_file_cases: "/path/to/family_file"
 
 #------------------------------------------------------------------------------------------------------
