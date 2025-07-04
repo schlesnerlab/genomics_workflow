@@ -86,7 +86,7 @@ tmp_dir = os.environ["TMPDIR"]
 
 
 
-if config["regional_analysis"] == "yes":
+if config["regional_analysis"] == "no":
     input_file_directory = raw_data
 else:
     input_file_directory = os.path.join(work_dir,"raw_data_regional")

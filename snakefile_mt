@@ -11,15 +11,15 @@ rule all:
         config[mt_output],
 
 
-localrules: mt_roh_analysis
+localrules: mt_variant_analysis, mt_haplogroup_analysis
 
 
-rule mt_roh_analysis:
+rule mt_haplogroup_analysis:
     input:
-        cases = config[mt_case_file],
-        controls = config[mt_control_file],
+        cases = config[haplogrep_case],
+        controls = config[haplogrep_control],
     output:
-        config[mt_output]
+        config[haplogroup_output]
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
@@ -30,7 +30,26 @@ rule mt_roh_analysis:
         os.path.join(script_sif,"conda_mt_roh.yaml")
     shell:
         """
-        python ./scripts/MT_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --output {output}
+        python ./scripts/MT_haplogroup_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --output {output}
         """
 
+
+rule mt_haplogroup_analysis:
+    input:
+        cases = config[variants_case],
+        controls = config[variants_control],
+    output:
+        config[variants_output]
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt ),
+    params:
+        family_ids = config["family_file_cases"],
+    conda:
+        os.path.join(script_sif,"conda_mt_roh.yaml")
+    shell:
+        """
+        python ./scripts/MT_variant_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --output {output}
+        """
 
