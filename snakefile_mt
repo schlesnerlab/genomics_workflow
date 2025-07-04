@@ -9,7 +9,7 @@ configfile: "./scripts/config_mt_roh.yaml"
 rule all:
     input:
         config[variants_output],
-        config[haplogroup_output]
+        #config[haplogroup_output]
 
 
 localrules: mt_variant_analysis, mt_haplogroup_analysis
