@@ -148,7 +148,6 @@ def main():
         'total_ctrl'       : ctrl_tot
     })
 
-    print(len(cases), len(controls))
 
     # merge cohorts ----------------------------------------------------------
     merged = pd.merge(var_case, var_ctrl, on='ID', how='outer')
