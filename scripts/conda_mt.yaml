@@ -15,3 +15,5 @@ dependencies:
   - glob                   # File pattern matching (comes with Python base)
   - os                     # Operating system interface (comes with Python base)
   - fisher_exact           # From scipy.stats for Fisher's exact test
+  - haplocheck            # For haplotype checking
+  - bcftools

@@ -6,11 +6,6 @@ import pandas as pd
 
 
 # Instantiate variables
-folder_name = {config['case_or_control']}
-# SIF-files and script folder
-
-
-
 
 ##### FIXED VARIABLES
 # Read sample sheet and extract sample column -> convert to list
@@ -95,7 +90,31 @@ rule merge_mt_snvs:
         """
 
 
-rule merge_mt_snvs:
+rule haplocheck:
+    input:
+        os.path.join(result_dir,"variant_calling/MT_analysis/merged.vcf.gz")
+    output:
+        os.path.join(result_dir,"variant_calling/MT_analysis/exclude_samples.txt")
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    conda:
+        os.path.join(script_sif,"conda_mt.yaml")
+    shell:
+        """
+        haplocheck {input} --out {output}
+        tail -n +2 {output}  | tr -d '"' | awk -F'\t' '$2=="YES" && $3>0.03 { print $1 }' > ./samples_to_remove.txt
+        in="{input}"
+        out="${{in%.vcf.gz}}_2.vcf.gz"
+        mv "$in" "$out"
+        bcftools view -S ^./samples_to_remove.txt -o {input} "$out"
+        rm ./samples_to_remove.txt "$out"
+        bcftools index {input}
+        """
+
+
+rule haplogrep:
     input:
         os.path.join(result_dir,"variant_calling/MT_analysis/merged.vcf.gz")
     output:
