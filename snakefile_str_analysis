@@ -24,7 +24,7 @@ with open(config["samples_to_exclude"], 'r') as file:
 
 
 
-localrules: manifest,create_bed
+localrules: manifest,create_bed,downstream_locus, downstream_motif
 
 
 rule all:
@@ -32,6 +32,8 @@ rule all:
         config["str_out_p"],
         config["result_outlier"],
         config["result_case_control"],
+        config["result_outlier_motif"],
+        config["result_case_control_motif"],
 
 
 
@@ -72,8 +74,7 @@ rule str:
 bp_around_genes = config["bp_around_genes"]
 # Look genome wide or only in genes and regions around genes specified by bp_around_genes
 only_genes = config["only_genes"] 
-# Decide for locus or motif. If locus=False, motif is automatically true!
-locus = config["locus"]
+
 
 
 case_directory = config["case_directory"]
@@ -156,90 +157,70 @@ rule multisample_STR:
 
 
 # Next two rules are for comparison between cases and controls
-if locus:
 
-    if only_genes:
+if only_genes:
 
-        rule casecontrol_locus:
-            input:
-                manifest = config["manifest"],
-                profile = config["multisample_profile"],
-                bed = os.path.join(config["gene_bed_file_extended_folder"],f"{bp_around_genes//1000}kbp_genes.bed"),
-            output:
-                config["str_denovo_case_control"]
-            threads: lambda wildcards, attempt: ( 1 * attempt ),
-            resources: 
-                mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
-                runtime = lambda wildcards, attempt: ( 600 * attempt ),
-            singularity:
-                os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
-            shell:
-                '''
-                /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output} --target-regions {input.bed}
-                '''
+    rule casecontrol_locus:
+        input:
+            manifest = config["manifest"],
+            profile = config["multisample_profile"],
+            bed = os.path.join(config["gene_bed_file_extended_folder"],f"{bp_around_genes//1000}kbp_genes.bed"),
+        output:
+            config["str_denovo_case_control"]
+        threads: lambda wildcards, attempt: ( 1 * attempt ),
+        resources: 
+            mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+            runtime = lambda wildcards, attempt: ( 600 * attempt ),
+        singularity:
+            os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
+        shell:
+            '''
+            /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output} --target-regions {input.bed}
+            '''
 
-        rule outlier_locus:
-            input: 
-                manifest = config["manifest"],
-                profile = config["multisample_profile"],
-                bed = os.path.join(config["gene_bed_file_extended_folder"],f"{bp_around_genes//1000}kbp_genes.bed"),
-            output:
-                config["str_denovo_outlier"]
-            threads: lambda wildcards, attempt: ( 1 * attempt ),
-            resources: 
-                mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
-                runtime = lambda wildcards, attempt: ( 600 * attempt ),
-            singularity:
-                os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
-            shell:
-                '''
-                /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output} --target-regions {input.bed}
-                '''
-
-    else:
-
-        rule casecontrol_locus:
-            input:
-                manifest = config["manifest"],
-                profile = config["multisample_profile"]
-            output:
-                config["str_denovo_case_control"]
-            threads: lambda wildcards, attempt: ( 1 * attempt ),
-            resources: 
-                mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
-                runtime = lambda wildcards, attempt: ( 600 * attempt ),
-            singularity:
-                os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
-            shell:
-                '''
-                /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
-                '''
-        
-        rule outlier_locus:
-            input: 
-                manifest = config["manifest"],
-                profile = config["multisample_profile"],
-            output:
-                config["str_denovo_outlier"]
-            threads: lambda wildcards, attempt: ( 1 * attempt ),
-            resources: 
-                mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
-                runtime = lambda wildcards, attempt: ( 600 * attempt ),
-            singularity:
-                os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
-            shell:
-                '''
-                /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
-                '''
+    rule outlier_locus:
+        input: 
+            manifest = config["manifest"],
+            profile = config["multisample_profile"],
+            bed = os.path.join(config["gene_bed_file_extended_folder"],f"{bp_around_genes//1000}kbp_genes.bed"),
+        output:
+            config["str_denovo_outlier"]
+        threads: lambda wildcards, attempt: ( 1 * attempt ),
+        resources: 
+            mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+            runtime = lambda wildcards, attempt: ( 600 * attempt ),
+        singularity:
+            os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
+        shell:
+            '''
+            /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output} --target-regions {input.bed}
+            '''
 
 else:
 
-    rule outlier_motif:
+    rule casecontrol_locus:
+        input:
+            manifest = config["manifest"],
+            profile = config["multisample_profile"]
+        output:
+            config["str_denovo_case_control"]
+        threads: lambda wildcards, attempt: ( 1 * attempt ),
+        resources: 
+            mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+            runtime = lambda wildcards, attempt: ( 600 * attempt ),
+        singularity:
+            os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
+        shell:
+            '''
+            /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
+            '''
+    
+    rule outlier_locus:
         input: 
             manifest = config["manifest"],
             profile = config["multisample_profile"],
         output:
-            config["str_denovo_outlier_motif"]
+            config["str_denovo_outlier"]
         threads: lambda wildcards, attempt: ( 1 * attempt ),
         resources: 
             mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
@@ -248,23 +229,106 @@ else:
             os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
         shell:
             '''
-            /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py motif --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
+            /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py locus --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
             '''
+    
+    rule downstream_locus:
+            input:
+                outlier = config["str_denovo_outlier"],
+                case_control = config["str_denovo_case_control"]
+            output:
+                config["result_outlier"],
+                config["result_case_control"]
+            threads: lambda wildcards, attempt: ( 1 * attempt ),
+            resources: 
+                mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+                runtime = lambda wildcards, attempt: ( 600 * attempt ),
+            conda: 
+                "./scripts/conda_str.yaml"
+            params:
+                case_dir = config["case_directory"],
+                control_dir = config["control_directory"],
+                exclude_samples = config["samples_to_exclude"],
+                plof_file = config["plof_file"],
+                genes_bed = os.path.join(config["gene_bed_file_extended_folder"],f"{bp_around_genes//1000}kbp_genes.bed"),
+                fam_file = config["family_file_cases"]
+            shell:
+                '''
+                # Divide by 3 because each sample has three files
+                total_files=$(ls -lh -1 {params.case_dir} | wc -l)
+                total_cases=$((total_files / 3))
+                total_files=$(ls -lh -1 {params.control_dir} | wc -l)
+                total_controls=$((total_files / 3))
+                python ./scripts/STR_outlier_analysis.py --input_tsv {input.outlier} --output_tsv {output.outlier} --locus --case_dir {params.case_dir} --control_dir {params.control_dir} --exclude_samples {params.exclude_samples} --plof_file {params.plof_file} --genes_bed {params.genes_bed} --fam_file {params.fam_file} --z_score 5 --min_aff 3 --max_ctrl 3 --total_cases ${{total_cases}} --total_ctrls ${{total_controls}}
+                python ./scripts/STR_case_control_analysis.py --locus --input_tsv {input.case_control} --output_tsv {output.case_control} --case_dir {params.case_dir} --control_dir {params.control_dir} --exclude_samples {params.exclude_samples} --plof_file {params.plof_file} --genes_bed {params.genes_bed} --fam_file {params.fam_file}
+                '''
 
-    rule casecontrol_motif:
-        input:
-            manifest = config["manifest"],
-            profile = config["multisample_profile"],
-        output:
-            config["str_denovo_case_control_motif"]
-        threads: lambda wildcards, attempt: ( 1 * attempt ),
-        resources: 
-            mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
-            runtime = lambda wildcards, attempt: ( 600 * attempt ),
-        singularity:
-            os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
-        shell:
-            '''
-            /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py motif --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
-            '''
 
+
+rule outlier_motif:
+    input: 
+        manifest = config["manifest"],
+        profile = config["multisample_profile"],
+    output:
+        config["str_denovo_outlier_motif"]
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
+    shell:
+        '''
+        /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/outlier.py motif --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
+        '''
+
+rule casecontrol_motif:
+    input:
+        manifest = config["manifest"],
+        profile = config["multisample_profile"],
+    output:
+        config["str_denovo_case_control_motif"]
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    singularity:
+        os.path.join(config["container"],"expansion-hunter-denovo_0.9.0.sif")
+    shell:
+        '''
+        /opt/ExpansionHunterDenovo-v0.9.0-linux_x86_64/scripts/casecontrol.py motif --manifest {input.manifest} --multisample-profile {input.profile} --output {output}
+        '''
+
+rule downstream_motif:
+    input:
+        outlier = config["str_denovo_outlier_motif"],
+        case_control = config["str_denovo_case_control_motif"]
+    output:
+        config["result_outlier_motif"],
+        config["result_case_control_motif"]
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt ),
+    conda: 
+        "./scripts/conda_str.yaml"
+    params:
+        case_dir = config["case_directory"],
+        control_dir = config["control_directory"],
+        exclude_samples = config["samples_to_exclude"],
+        plof_file = config["plof_file"],
+        genes_bed = os.path.join(config["gene_bed_file_extended_folder"],f"{bp_around_genes//1000}kbp_genes.bed"),
+        fam_file = config["family_file_cases"],
+        z_score = config["z-score"],
+        min_aff = config["min_aff"],
+        max_ctrl = config["max_ctrl"]
+    shell:
+        '''
+        # Divide by 3 because each sample has three files
+        total_files=$(ls -lh -1 {params.case_dir} | wc -l)
+        total_cases=$((total_files / 3))
+        total_files=$(ls -lh -1 {params.control_dir} | wc -l)
+        total_controls=$((total_files / 3))
+        python ./scripts/STR_outlier_analysis.py --input_tsv {input.outlier} --output_tsv {output.outlier} --case_dir {params.case_dir} --control_dir {params.control_dir} --exclude_samples {params.exclude_samples} --plof_file {params.plof_file} --genes_bed {params.genes_bed} --fam_file {params.fam_file} --z_score {params.z_score} --min_aff {params.min_aff} --max_ctrl {params.max_ctrl} --total_cases ${{total_cases}} --total_ctrls ${{total_controls}}
+        python ./scripts/STR_case_control_analysis.py --input_tsv {input.case_control} --output_tsv {output.case_control} --case_dir {params.case_dir} --control_dir {params.control_dir} --exclude_samples {params.exclude_samples} --plof_file {params.plof_file} --genes_bed {params.genes_bed} --fam_file {params.fam_file}
+        '''

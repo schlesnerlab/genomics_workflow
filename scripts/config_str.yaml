@@ -21,18 +21,25 @@ only_cases: "./results/str/only_cases.tsv"
 bp_around_genes: 100000
 # Look genome wide or only in genes and regions around genes specified by length_around_genes
 only_genes: True 
-# Decide for locus or motif. If locus=False, motif is automatically true!
-locus: True
+
+#Motif specific analysis parameters
+z-score: 5
+min_aff: 3
+max_ctrl: 3
+
 
 
 case_directory: "./results_case/variant_calling/STR/denovo/"
 control_directory:  "./results_control/variant_calling/STR/denovo/"
 result_outlier: "./results/str_denovo/outliers.tsv"
 result_case_control: "./results/str_denovo/case_control.tsv"
+result_outlier_motif: "./results/str_denovo/outliers_motif.tsv"
+result_case_control_motif: "./results/str_denovo/case_control_motif.tsv"
 gene_bed_file: "./references/genes.bed"
 gene_bed_file_extended_folder: "./references"
 fasta_file: "./references/hg38.fa"
 fasta_fai_file: "./references/hg38.fa.fai"
+plof_file: "./references/gnomad.v4.0.constraint_metrics.tsv"
 
 manifest: "./results/str_denovo/intermediate/manifest.tsv"
 multisample_profile: "./results/str_denovo/intermediate/multisample_profile.json"
