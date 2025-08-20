@@ -19,7 +19,8 @@ def list_basenames_without_extension(directory):
 
 
 # Define embedding files analysis
-anno_file_wildcards = ['plof','mis_soft','mis_hard','spl_soft','spl_hard']
+
+ = ['plof','mis_soft','mis_hard','spl_soft','spl_hard']
 
 # Define directories with gvcfs called by deepvariant for cases and controls
 cases_gvcfs = config["case_gvcfs"]
@@ -50,7 +51,8 @@ localrules: create_covariates_file, create_phenotype_file, deeprvat_preprocessin
 rule all:
     input:
         os.path.join(config["out_dir"], "snp.regenie"),
-        expand(config["out_dir"], "snp_gene_{anno_file_wildcards}.regenie", anno_file_wildcards=anno_file_wildcards),
+        expand(config["out_dir"], "snp_gene_{
+        }.regenie", anno_file_wildcards=anno_file_wildcards),
 #        os.path.join(config["out_dir_roh"], "roh_results.tsv"), # if roh analysis is desired, uncomment this line
 
 
