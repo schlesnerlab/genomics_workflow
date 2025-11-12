@@ -5,10 +5,11 @@ from fisher import pvalue_npy
 from statsmodels.stats.multitest import multipletests
 from collections import Counter
 
+# /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/git_schlesnerlab/complete_workflow_publish/scripts/ROH_analysis.py --input /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/fALS/roh.hom.summary --family /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/family_ids_fALS.txt --len_cases 150 --len_controls 192 --roh_hom /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/fALS.roh.hom --output /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/fALS/ROH_analysis_results.txt
 
 parser = argparse.ArgumentParser(description='ROH analysis script')
 parser.add_argument('--input', type=str, help='Fitlered roh.hom.summary file from Plink with at least one of AFF or UNAFF > 0')
-parser.add_argument('--roh_hom', type=int, help='Individual ROH data')
+parser.add_argument('--roh_hom', type=str, help='Individual ROH data')
 parser.add_argument('--family', type=str, help='Family IDs for affected individuals')
 parser.add_argument('--len_cases', type=int, help='Number of affected individuals')
 parser.add_argument('--len_controls', type=int, help='Number of unaffected individuals')
@@ -19,7 +20,7 @@ args = parser.parse_args()
 
 
 
-df = pd.read_csv(args.input, delim_whitespace=True, header=0, compression="gzip")
+df = pd.read_csv(args.input, delim_whitespace=True, header=0)#, compression="gzip")
 n_aff = args.len_cases
 n_unaff = args.len_controls
 
@@ -57,7 +58,7 @@ def label_intervals(sub):
     return sub
 
 hits = hits.groupby("CHR", group_keys=False).apply(label_intervals)
-
+print(hits.head())
 # 4. summarise each interval
 intervals = (
     hits.groupby(["CHR", "int_id"])

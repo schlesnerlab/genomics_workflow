@@ -3,9 +3,12 @@ set -euo pipefail
 
 
 # Usage: roh_analysis.sh <input.bcf> <threads> <plink_binary> <ROH_out_dir>
+# /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/git_schlesnerlab/complete_workflow_publish/scripts/ROH_analysis.sh /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/results_fALS/input_data/cohort.SNP.vcf.gz 5 /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/PCA_plink/plink /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/fALS
+# /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/git_schlesnerlab/complete_workflow_publish/scripts/ROH_analysis.sh /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/cohort.SNP.vcf.gz 5 /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/PCA_plink/plink /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/FTD
+
 bcf=$1
 threads=$2
-out_vcf="${bcf%.bcf}.vcf.gz"
+out_vcf="${bcf%.bcf}_roh_analysis.vcf.gz"
 plink_binary=$3
 ROH_out_dir=$4
 
@@ -32,6 +35,7 @@ $plink_binary --make-bed \
         --vcf-half-call 'm' \
        --out "$ROH_out_dir"
 
+rm "$out_vcf" "$out_vcf".tbi
 
 $plink_binary --bfile "$ROH_out_dir" \
        --fam   "$ROH_out_dir/correct.fam" \
