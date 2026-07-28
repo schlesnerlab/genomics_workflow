@@ -18,6 +18,7 @@ from pathlib import Path
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
+from scipy.stats import spearmanr
 
 DEFAULT_CNV_DIRS = [
     "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_caucasian_reference_hg38/variant_calling/CNV/delly",
@@ -80,10 +81,29 @@ def main():
         action="store_true",
         help="Plot the CNV count axis on a log scale (useful since GC-biased samples can have orders of magnitude more calls)",
     )
+    parser.add_argument(
+        "--output-stats",
+        default="cnv_counts_vs_gc_bias_correlation.txt",
+        help="Output text file with the Spearman correlation between GC-bias score and CNV count",
+    )
+    parser.add_argument(
+        "--sample-whitelist",
+        default=None,
+        help="Optional file with one sample ID per line; if given, restrict the analysis to exactly these samples "
+             "(e.g. the German fALS+FTD cohort). Any listed sample missing from --gc-bias-tsv is reported as a warning.",
+    )
     args = parser.parse_args()
 
     gc_df = pd.read_csv(args.gc_bias_tsv, sep="\t")
     gc_df.columns = ["sample", "gc_bias"]
+
+    if args.sample_whitelist:
+        whitelist = [line.strip() for line in Path(args.sample_whitelist).read_text().splitlines() if line.strip()]
+        missing_from_tsv = sorted(set(whitelist) - set(gc_df["sample"]))
+        if missing_from_tsv:
+            print(f"WARNING: {len(missing_from_tsv)} whitelisted sample(s) not found in {args.gc_bias_tsv}: {missing_from_tsv}", file=sys.stderr)
+        gc_df = gc_df[gc_df["sample"].isin(whitelist)].reset_index(drop=True)
+        print(f"Restricted to sample whitelist: {len(gc_df)}/{len(whitelist)} samples found")
 
     critical = set()
     if args.gc_critical_samples:
@@ -113,6 +133,14 @@ def main():
     plot_df["cnv_count"] = plot_df["cnv_count"].astype(int)
     plot_df["status"] = plot_df["gc_critical"].map({True: "excluded (GC-critical)", False: "retained"})
 
+    # Spearman rank correlation: robust to the non-linear, heavily right-skewed
+    # relationship between GC-bias score and CNV count, and to the many ties
+    # at gc_bias == 0; doesn't assume linearity/normality like Pearson would.
+    rho, p_value = spearmanr(plot_df["gc_bias"], plot_df["cnv_count"])
+    stats_text = f"Spearman's rho = {rho:.3f} (p = {p_value:.2e}, n = {len(plot_df)})"
+    print(stats_text)
+    Path(args.output_stats).write_text(stats_text + "\n")
+
     sns.set_theme(style="whitegrid")
     plt.figure(figsize=(8, 6))
     ax = sns.scatterplot(
@@ -130,10 +158,20 @@ def main():
     ax.set_xlabel("GC-bias score")
     ax.set_ylabel("Number of CNVs per sample (FILTER=PASS, QUAL>20)")
     ax.legend(title="Sample status")
+    ax.text(
+        0.03, 0.97, stats_text,
+        transform=ax.transAxes,
+        ha="left", va="top",
+        fontsize=10,
+        bbox=dict(boxstyle="round", facecolor="white", alpha=0.8, edgecolor="grey"),
+    )
     plt.tight_layout()
     plt.savefig(args.output_plot, dpi=300)
-    print(f"Wrote plot to {args.output_plot} and counts table to {args.output_counts}")
+    print(f"Wrote plot to {args.output_plot}, counts table to {args.output_counts}, and correlation to {args.output_stats}")
 
 
 if __name__ == "__main__":
     main()
+
+
+# python /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/git_schlesnerlab/complete_workflow_publish/scripts/plot_cnv_counts_vs_gc_bias.py   --sample-whitelist /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/GC_bias/german_fALS_FTD_whitelist.txt  --output-plot /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/review_output/cnv_vs_gc_bias_german.png  --output-counts /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/review_output/cnv_vs_gc_bias_german.tsv   --output-stats /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/review_output/cnv_vs_gc_bias_statistics_german.tsv --log-y

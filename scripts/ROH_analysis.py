@@ -44,8 +44,10 @@ df["p_adjusted"] = multipletests(df["p_two_sided"], method="fdr_bh")[1]
 # ── parameters ──────────────────────────────────────────────────────────
 GAP = 100000        # open a new interval if the next SNP is >100 kb away
 # ─────────────────────────────────────────────────────────────────────────
+# If power is so low and you want to see anything
 hits = df[(df['p_adjusted'] < 0.05)&((df["AFF"]/n_aff)>(df["UNAFF"]/n_unaff))].sort_values(by="p_adjusted")
-
+# hits = df[(df['p_two_sided'] < 0.05)&((df["AFF"]/n_aff)>(df["UNAFF"]/n_unaff))].sort_values(by="p_two_sided")
+print(f"Found {len(hits)} significant SNPs")
 # 2. sort by chromosome + position
 hits.sort_values(["CHR", "BP"], inplace=True)
 
@@ -75,7 +77,7 @@ intervals = (
 ##########################################
 
 roh_hom = pd.read_csv(args.roh_hom, delim_whitespace=True, header=0)
-roh_hom[['CHR','POS1']] = roh_hom['SNP1'].str.split('_', expand=True)
+roh_hom[['CHR','POS1']] = roh_hom['SNP1'].str.split(':', expand=True)[[0,1]]
 roh_hom['POS1'] = roh_hom['POS1'].astype(int)
 
 # 2) load family mapping
