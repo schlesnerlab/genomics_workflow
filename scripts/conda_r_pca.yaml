@@ -1,0 +1,19 @@
+# Environment for the principal-component-analysis figures.
+#
+# PCA.R reads the PLINK --pca output (pca_results.eigenvec / .eigenval) and
+# writes:
+#   pve_plot.png                  percentage variance explained per PC
+#   pca_plot.png                  PC1 vs PC2, coloured by cohort
+#   pca_plot_outliers_filtered.png  same, with Tukey-IQR outliers removed
+#   outliers.tsv, processed_pca.tsv
+#
+# R 4.3.1 corresponds to Supplementary Table S1 of the thesis.
+
+name: r_pca_env
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - r-base=4.3.1
+  - r-tidyverse=2.0.0            # readr, dplyr
+  - r-ggplot2=3.5.0              # geom_point, ggsave

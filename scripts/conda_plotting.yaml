@@ -1,0 +1,48 @@
+# Environment for GC-bias quantification and all figure generation in this
+# repository (Python 3.10.8 stack).
+#
+# Versions correspond to Supplementary Table S1 of the thesis
+# ("Software and library versions used in variant calling, association
+# analysis, and ONT direct-RNA data analysis").
+#
+# The existing conda_{snp,cnv,sv,str,mt}.yaml files cover the per-variant-class
+# statistical scripts only; none of them declares matplotlib or seaborn, which
+# every plotting script below requires.
+#
+# Covers:
+#   - compute_gc_bias_score.py
+#   - plot_cnv_counts_vs_gc_bias.py
+#   - plot_str_counts_vs_gc_bias.py
+#   - plot_str_motif_counts_vs_gc_bias.py
+#   - gene_burden_BH_correction.py          (BH tables + Manhattan plots)
+#   - the Manhattan/QQ notebooks and the per-sample mean-coverage histograms
+#
+# The PCA figures are produced in R; see conda_r_pca.yaml.
+
+name: plotting_env
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.10.8
+
+  # --- core numerics / dataframes -------------------------------------
+  - pandas=2.1.1
+  - numpy=1.26.2
+  - scipy=1.11.4                 # spearmanr for the GC-bias scatter plots
+  - statsmodels=0.14.1           # multipletests (Benjamini-Hochberg)
+
+  # --- plotting -------------------------------------------------------
+  - matplotlib=3.8.2             # Manhattan, QQ, MAF histograms
+  - seaborn=0.13.1               # scatterplot, swarmplot, histplot
+
+  # --- GC-bias quantification -----------------------------------------
+  - deeptools=3.5.4              # computeGCBias
+  - ucsc-fatotwobit=480          # 2bit reference required by deepTools
+
+# NOTE ON samtools / bcftools
+# gc_bias_submit.sh additionally calls samtools (CRAM -> BAM conversion for
+# computeGCBias) and bcftools (PASS / QUAL>20 record counts). Both are
+# supplied by the apptainer images listed in README.md (samtools 1.17,
+# bcftools 1.17) and are therefore not declared here: samtools 1.17 requires
+# zlib <1.3, which is mutually exclusive with ucsc-fatotwobit 480.

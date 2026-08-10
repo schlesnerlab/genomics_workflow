@@ -1,0 +1,181 @@
+# Gene-burden / deepRVAT block, extracted verbatim from ../../snakefile_snps
+# (rules there run in that Snakefile's context; this file documents that
+# specific chain and is not meant to be invoked standalone).
+#
+# Dependencies defined in ../../snakefile_snps and ../../scripts/config_snp.yaml:
+#   container   = "./container"          (singularity images, e.g. bcftools.sif, regenie.sif)
+#   script_sif  = "./scripts"            (top-level scripts dir)
+#   config["out_dir"], config["deeprvat_dir"], config["genes_bed"],
+#   config["high_memory_queue"], config["gpu_queue"],
+#   config["conda_env_deeprvat_preprocess_name"], config["config_deeprvat_preprocess"],
+#   config["conda_env_deeprvat_annotations_name"], config["config_deeprvat_annotation"]
+#
+# Scripts called by these rules (kept at ../anno_set_file.py and ../embedding.py,
+# not duplicated here):
+#   anno_set_file.py, embedding.py
+# Conda env: ../conda_snp.yaml
+# Snakemake profile: ../snakemake_profile_cookiecutter/
+#
+# deepRVAT config templates used by rules below: see ./config/
+#   deeprvat_preprocess_config.yaml
+#   deeprvat_annotation_config.yaml
+#   annotation_colnames_filling_values.yaml (referenced from within deeprvat_annotation_config.yaml)
+
+rule prepare_deeprvat_preprocessing:
+    input:
+        os.path.join(config["out_dir"], "cohort.SNP.vcf.gz")
+    output:
+        os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/vcf_files_list.txt"),
+    threads: lambda wildcards, attempt: ( 24 * attempt ),
+    resources:
+        mem_mb = lambda wildcards, attempt: ( 120000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1000 * attempt ),
+    singularity:
+        os.path.join(container, "bcftools.sif")
+    params:
+        target_dir_vcf_split = directory(os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/raw_data/")),
+        tbi = os.path.join(config["out_dir"], "cohort.SNP.vcf.gz.tbi")
+    shell:
+        """
+        touch {params.tbi}
+        chromosomes=($(seq 1 22) X Y)
+        for chr in "${{chromosomes[@]}}"; do
+            bcftools view -r chr${{chr}} {input} -Oz -o {params.target_dir_vcf_split}cohort.SNP_chr${{chr}}.vcf.gz &
+        done
+
+        wait
+
+        find {params.target_dir_vcf_split} -type f -print > {output}
+        """
+
+
+rule deeprvat_preprocessing:
+    input:
+        os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/vcf_files_list.txt"),
+    output:
+        os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir/preprocessed/genotypes.h5"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources:
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+    conda:
+        config["conda_env_deeprvat_preprocess_name"]
+    params:
+        config = config["config_deeprvat_preprocess"],
+        deeprvat_dir = config["deeprvat_dir"],
+        snakemake_profile = os.path.join(script_sif, "snakemake_profile_cookiecutter")
+    shell:
+        """
+        cd {params.deeprvat_dir}
+        snakemake --profile {params.snakemake_profile} --configfile {params.config} -s {params.deeprvat_dir}/pipelines/preprocess_no_qc.snakefile --forceall
+        """
+
+rule deeprvat_annotation:
+    input:
+        os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir/preprocessed/genotypes.h5"),
+    output:
+        os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/annotations/complete_annotations.parquet"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources:
+        mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 10000 * attempt ),
+    conda:
+        config["conda_env_deeprvat_annotations_name"]
+    params:
+        config = config["config_deeprvat_annotation"],
+        deeprvat_dir = config["deeprvat_dir"],
+        snakemake_profile = os.path.join(script_sif, "snakemake_profile_cookiecutter")
+    shell:
+        """
+        cd {params.deeprvat_dir}
+        snakemake --profile {params.snakemake_profile} --configfile {params.config} -s {params.deeprvat_dir}/pipelines/annotations.snakefile --forcerun extract_with_header extract_variants
+        """
+
+
+rule create_anno_and_set_files:
+    input:
+        annotations = os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/annotations/complete_annotations.parquet"),
+    output:
+        aaf = os.path.join(config["out_dir"], "maf_file.txt"),
+        set = os.path.join(config["out_dir"], "set_file.txt"),
+        anno = os.path.join(config["out_dir"], "anno_file.txt"),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources:
+        mem_mb = lambda wildcards, attempt: ( 100000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 5000 * attempt ),
+        partition = config["high_memory_queue"],
+    params:
+        variants = os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir/norm/variants/variants.parquet"),
+        protein_genes = os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/annotations/tmp/protein_coding_genes.parquet"),
+        genes_rna = config["genes_bed"],
+        script = os.path.join(script_sif, "anno_set_file.py")
+    conda:
+        os.path.join(script_sif, "conda_snp.yaml")
+    shell:
+        """
+        python {params.script} {input.annotations} {params.variants} {params.protein_genes} {params.genes_rna} {output.aaf} {output.set} {output.anno}
+        """
+
+
+rule embed_anno:
+    input:
+        anno = os.path.join(config["out_dir"], "anno_file.txt"),
+    output:
+        anno = expand(config["out_dir"], "anno_file_{anno_file_wildcards}_embedding.txt", anno_file_wildcards=anno_file_wildcards),
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources:
+        mem_mb = lambda wildcards, attempt: ( 1000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1000 * attempt ),
+        partition = config["gpu_queue"],
+    conda:
+        os.path.join(script_sif, "conda_snp.yaml")
+    params:
+        script = os.path.join(script_sif, "embedding.py"),
+        out_path = config["out_dir"]
+    shell:
+        """
+        python {params.script} {input.anno} {params.out_path}
+        """
+
+
+# Run regenie step2 with gene burden
+rule regenie_step2_gene_burden:
+    input:
+        pred = os.path.join(config["out_dir"], "snp_pred.list"),
+        phenotype = os.path.join(config["out_dir"], "phenotype.txt"),
+        covariates = os.path.join(config["out_dir"], "covariates.txt"),
+        aaf = os.path.join(config["out_dir"], "maf_file.txt"),
+        set = os.path.join(config["out_dir"], "set_file.txt"),
+        anno = os.path.join(config["out_dir"], "anno_file_{anno_file_wildcards}_embedding.txt"),
+    output:
+        os.path.join(config["out_dir"], "snp_gene_{anno_file_wildcards}.regenie"),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources:
+        mem_mb = lambda wildcards, attempt: ( 38000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 1200 * attempt ),
+    params:
+        bed = os.path.join(config["out_dir"], "cohort.SNP"),
+        run_name = lambda wildcards: os.path.join(config["out_dir"], "snp_gene_{wildcards.anno_file_wildcards}"),
+        mask = lambda wildcards: os.path.join("./references", "mask_file_{wildcards.anno_file_wildcards}.txt"),
+    singularity:
+        os.path.join(container, "regenie.sif")
+    shell:
+        """
+        regenie \
+        --step 2 \
+        --bed {params.bed} \
+        --covarFile {input.covariates} \
+        --phenoFile {input.phenotype} \
+        --bsize 200 \
+        --bt \
+        --firth --approx \
+        --pThresh 0.05 \
+        --pred {input.pred} \
+        --threads {threads} \
+        --out {params.run_name} \
+        --aaf-bins 0.1,0.05 \
+        --aaf-file {input.aaf} \
+        --anno-file {input.anno} \
+        --set-list {input.set} \
+        --mask-def {params.mask}
+        """

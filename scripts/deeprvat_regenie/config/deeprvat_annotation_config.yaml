@@ -1,0 +1,46 @@
+# NOTE ON PATHS: unlike config_snp.yaml (whose paths are relative to wherever
+# Snakemake is invoked), the deeprvat_preprocessing/deeprvat_annotation rules
+# in ../../snakefile_snps `cd` into deeprvat_dir before running deepRVAT's own
+# `snakemake --configfile <this file>`. A relative path here would therefore
+# resolve against deeprvat_dir, not your intended location — so every path
+# below must be ABSOLUTE. Replace <REPO_ROOT> with the absolute path to your
+# clone of this repository, and <PATH_TO_..._DATA> with wherever you download
+# the corresponding external annotation resource.
+
+fasta_dir : <REPO_ROOT>/results/snp/deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir/reference
+fasta_file_name : Homo_sapiens_assembly38.fasta
+gtf_file_name : gencode.v45.annotation.gtf.gz
+# Uncomment to use module load for required tools
+#bcftools_load_cmd : module load bcftools/1.9
+#htslib_load_cmd : module load htslib/1.9
+#perl_load_cmd : module load perl/5.20.2
+#vep_load_cmd : module load vep/108.1
+
+annotation_columns_yaml_file : <REPO_ROOT>/scripts/deeprvat_regenie/config/annotation_colnames_filling_values.yaml
+
+source_variant_file_pattern : cohort.SNP_chr{chr}
+source_variant_file_type: 'bcf'
+
+# comment out / remove to run on all chromosomes
+#included_chromosomes : ['21','22']
+
+source_variant_dir : <REPO_ROOT>/results/snp/deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir/norm/bcf
+anno_tmp_dir : <REPO_ROOT>/results/snp/deeprvat_annotation/preprocessing_and_annotation/annotations/tmp
+anno_dir : <REPO_ROOT>/results/snp/deeprvat_annotation/preprocessing_and_annotation/annotations
+
+# External tool repos required by deepRVAT's annotation pipeline (clone separately)
+vep_cache_dir : <REPO_ROOT>/repos/ensembl-vep/cache/
+vep_plugin_dir : <REPO_ROOT>/repos/ensembl-vep/Plugins
+absplice_repo_dir : <REPO_ROOT>/repos/absplice
+# must match config["deeprvat_dir"] in ../../scripts/config_snp.yaml, resolved to an absolute path
+deeprvat_repo_dir : <REPO_ROOT>/deeprvat
+kipoiveff_repo_dir : <REPO_ROOT>/repos/kipoi-veff2
+faatpipe_repo_dir : <REPO_ROOT>/repos/faatpipe
+vep_repo_dir : <REPO_ROOT>/repos/ensembl-vep
+preprocessing_workdir : <REPO_ROOT>/results/snp/deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir
+additional_vep_plugin_cmds:
+  cadd : CADD,<PATH_TO_CADD_DATA>/whole_genome_SNVs.tsv.gz,<PATH_TO_CADD_DATA>/gnomad.genomes.r4.0.indel.tsv.gz
+  spliceAI : SpliceAI,snv=<PATH_TO_SPLICEAI_DATA>/spliceai_scores.raw.snv.hg38.vcf.gz,indel=<PATH_TO_SPLICEAI_DATA>/spliceai_scores.raw.indel.hg38.vcf.gz
+  primateAI : PrimateAI,<PATH_TO_PRIMATEAI_DATA>/PrimateAI_scores_v0.2_GRCh38_sorted.tsv.bgz
+  condel: Condel,<REPO_ROOT>/repos/VEP_plugins/config/Condel/config,s,2
+  alphamissense : AlphaMissense,file=<PATH_TO_ALPHAMISSENSE_DATA>/AlphaMissense_hg38.tsv.gz

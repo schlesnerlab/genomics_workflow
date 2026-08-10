@@ -1,0 +1,36 @@
+# NOTE ON PATHS: as in deeprvat_annotation_config.yaml, deeprvat_preprocessing
+# `cd`s into deeprvat_dir before deepRVAT reads this config, so paths here
+# must be ABSOLUTE (relative paths would resolve against deeprvat_dir).
+# Replace <REPO_ROOT> with the absolute path to your clone of this repository.
+
+# What chromosomes should be processed
+#included_chromosomes : [21,22]
+
+# The format of the name of the "raw" vcf files
+vcf_files_list: <REPO_ROOT>/results/snp/deeprvat_annotation/preprocessing_and_annotation/vcf_files_list.txt
+
+# Number of threads to use in the preprocessing script, separate from snakemake threads
+preprocess_threads: 8
+
+# If you need to run a cmd to load bcf and samtools specify it here, see example
+#bcftools_load_cmd : # module load bcftools/1.10.2 &&
+#samtools_load_cmd : # module load samtools/1.9 &&
+
+# Path to where you want to write results and intermediate data
+working_dir: <REPO_ROOT>/results/snp/deeprvat_annotation/preprocessing_and_annotation/preprocessing_workdir
+
+# These paths are all relative to the working dir
+# Here will the finished preprocessed files end up
+preprocessed_dir_name : preprocessed
+# Path to directory with fasta reference file
+reference_dir_name : reference
+# Here we will store normalized bcf files
+norm_dir_name : norm
+# Here we store "sparsified" bcf files
+sparse_dir_name : sparse
+
+# Expected to be found in working_dir/reference_dir
+reference_fasta_file : Homo_sapiens_assembly38.fasta
+
+# You can specify a different zcat cmd for example gzcat here, default zcat
+#zcat_cmd:
