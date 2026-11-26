@@ -29,6 +29,7 @@ constraint_file: "./references/constraint_z_genome_1kb.qc.download.txt.gz"
 pLI_treshold: 0.9
 lof_z_score_threshold: 3
 constraint_z_score_threshold: 3
+# Minimum number of case carriers in the case-only analysis (thesis: 5 for fALS, 3 for FTD and Egyptian ALS)
 n_non_reference_min: 5
 
 cov_hom_del: 0.2

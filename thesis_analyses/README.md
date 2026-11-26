@@ -17,9 +17,9 @@ for your own files.
   `../scripts/compute_gc_bias_score.py` run in the environment defined by
   `../scripts/conda_plotting.yaml` (pandas, numpy, scipy, statsmodels,
   matplotlib, seaborn).
-- `genomic_inflation_qq.py` uses the same environment plus `tabulate`
-  (needed by `pandas.DataFrame.to_markdown` for `report.md`), which is not
-  declared in any of the repository's conda files. It also calls `awk` and `wc`.
+- `genomic_inflation_qq.py` uses the same environment, including `tabulate`
+  (needed by `pandas.DataFrame.to_markdown` for `report.md`). It also calls
+  `awk` and `wc`.
 - `plot_cnv_counts_vs_gc_bias.py` needs a `bcftools` executable (on `PATH` or
   given with `--bcftools`); `bcftools` is declared in `../scripts/conda_snp.yaml`.
 - `ROH_analysis.ipynb` needs pandas, numpy, statsmodels and `fisher`, all

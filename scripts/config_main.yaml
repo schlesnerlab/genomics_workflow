@@ -2,7 +2,8 @@
 #------------------------------------------------------------------------------------------------------
 # Run the workflow once with "case" and once with "control". Results go to <absolute_path_to_workdir>/results_<case_or_control>
 case_or_control: "case"
-# Text file with one sample ID per line (the "patient" ID used in the nf-core/sarek samplesheet)
+# Text file with one sample ID per line. Use the same ID in the "patient" and "sample" columns of the
+# nf-core/sarek samplesheet, without underscores (read-group sample names are "<patient>_<sample>").
 sample_file: "path/to/sample_file.txt"
 
 # Format of the aligned reads produced by nf-core/sarek: "cram" (default) or "bam"
