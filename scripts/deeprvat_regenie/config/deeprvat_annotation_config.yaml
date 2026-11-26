@@ -1,6 +1,6 @@
-# NOTE ON PATHS: unlike config_snp.yaml (whose paths are relative to wherever
+# NOTE ON PATHS: unlike scripts/config_snp.yaml (whose paths are relative to wherever
 # Snakemake is invoked), the deeprvat_preprocessing/deeprvat_annotation rules
-# in ../../snakefile_snps `cd` into deeprvat_dir before running deepRVAT's own
+# in snakefile_snps `cd` into deeprvat_dir before running deepRVAT's own
 # `snakemake --configfile <this file>`. A relative path here would therefore
 # resolve against deeprvat_dir, not your intended location — so every path
 # below must be ABSOLUTE. Replace <REPO_ROOT> with the absolute path to your
@@ -32,7 +32,7 @@ anno_dir : <REPO_ROOT>/results/snp/deeprvat_annotation/preprocessing_and_annotat
 vep_cache_dir : <REPO_ROOT>/repos/ensembl-vep/cache/
 vep_plugin_dir : <REPO_ROOT>/repos/ensembl-vep/Plugins
 absplice_repo_dir : <REPO_ROOT>/repos/absplice
-# must match config["deeprvat_dir"] in ../../scripts/config_snp.yaml, resolved to an absolute path
+# must match deeprvat_dir in scripts/config_snp.yaml, resolved to an absolute path
 deeprvat_repo_dir : <REPO_ROOT>/deeprvat
 kipoiveff_repo_dir : <REPO_ROOT>/repos/kipoi-veff2
 faatpipe_repo_dir : <REPO_ROOT>/repos/faatpipe

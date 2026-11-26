@@ -1,39 +1,48 @@
-# Specify outlines of analysis
+# Configuration of the SNV/indel association analysis (snakefile_snps)
 #------------------------------------------------------------------------------------------------------
 high_memory_queue: "mem"
 gpu_queue: "gpu"
 container: "./container"
-samples_to_exclude: "path/to/file/with/samples/to/exclude"
 
+# Folders with the DeepVariant gVCFs (<sample>.deepvariant.g.vcf.gz) written by the main workflow.
+# Every gVCF in these folders is included in the analysis.
 cases_gvcfs: "./results_case/variant_calling/SNP/deepvariant"
 controls_gvcfs: "./results_control/variant_calling/SNP/deepvariant"
 
+# GATK ploidy calls of the main workflow (genetic sex) and nf-core/sarek CRAM folders (case/control status)
 case_calls: "./results_case/variant_calling/CNV/GATK/ploidy-calls"
 control_calls: "./results_control/variant_calling/CNV/GATK/ploidy-calls"
-
 case_crams: "./results_case/preprocessing/recalibrated/"
 control_crams: "./results_control/preprocessing/recalibrated/"
 
 out_dir: "./results/snp/"
+# Written when the workflow starts: sample name -> integer ID used in the cohort VCF and the PLINK/regenie files
 sample_map: "./results/snp/sample_map.tsv"
 
-
+# Reference FASTA (ref_fasta is relative to ref_dir_gatk), used for variant normalisation
 ref_dir_gatk: "path/to/reference/files"
 ref_fasta: "Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta"
 
-
+# DeepRVAT (https://github.com/PMBio/deeprvat) cloned into deeprvat_dir, with its preprocessing and annotation
+# conda environments installed under the names below. The two DeepRVAT config files are templates in
+# scripts/deeprvat_regenie/config/; replace the <...> placeholders with absolute paths before running.
 conda_env_deeprvat_preprocess_name: "deeprvat_preprocess"
-config_deeprvat_preprocess: "./results/snp/deeprvat_annotation/config/deeprvat_preprocess_config.yaml"
+config_deeprvat_preprocess: "./scripts/deeprvat_regenie/config/deeprvat_preprocess_config.yaml"
 deeprvat_dir: "./deeprvat"
 
 conda_env_deeprvat_annotations_name: "deeprvat_annotations"
-config_deeprvat_annotation: "./results/snp/deeprvat_annotation/config/deeprvat_annotation_config.yaml"
+config_deeprvat_annotation: "./scripts/deeprvat_regenie/config/deeprvat_annotation_config.yaml"
 
+# BED file of gene regions (chr, start, end, gene): regenie step 1 uses common variants inside these regions,
+# and the burden-test gene sets are built from it
 genes_bed: "./references/genes.bed"
 
 
+# Runs of homozygosity (optional target: <out_dir_roh>/roh_results.tsv)
 out_dir_roh: "./results/roh"
-plink: "/path/to/plink:1.9.executable"
+# PLINK 1.9 executable
+plink: "/path/to/plink"
+# Two-column TSV without header: SampleID<TAB>FamilyID (cases only; samples not listed count as singletons)
 family_file_cases: "/path/to/family_file"
 
 #------------------------------------------------------------------------------------------------------

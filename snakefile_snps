@@ -1,3 +1,6 @@
+# SNV/indel association analysis of cases vs. controls: joint genotyping of the DeepVariant gVCFs
+# (GLnexus), single-variant and gene-burden tests with regenie, burden masks from DeepRVAT annotations,
+# and optional runs of homozygosity (ROH) analysis with PLINK 1.9.
 import os
 
 # Define config file
@@ -18,13 +21,12 @@ def list_basenames_without_extension(directory):
 
 
 
-# Define embedding files analysis
-
- = ['plof','mis_soft','mis_hard','spl_soft','spl_hard']
+# Burden-test masks: one regenie gene-burden run per mask, defined in references/mask_file_<mask>.txt
+anno_file_wildcards = ['plof','mis_soft','mis_hard','spl_soft','spl_hard']
 
 # Define directories with gvcfs called by deepvariant for cases and controls
-cases_gvcfs = config["case_gvcfs"]
-controls_gvcfs = config["control_gvcfs"]
+cases_gvcfs = config["cases_gvcfs"]
+controls_gvcfs = config["controls_gvcfs"]
 
 cases = list_basenames_without_extension(cases_gvcfs)
 controls = list_basenames_without_extension(controls_gvcfs)
@@ -35,14 +37,17 @@ combined_list = cases + controls
 sample_mapping = {string: idx + 1 for idx, string in enumerate(combined_list)}
 
 # Create a sample rename file (int names necessary!)
+os.makedirs(os.path.dirname(config["sample_map"]) or ".", exist_ok=True)
 with open(config["sample_map"], 'w') as f:
     for original_name, new_index in sample_mapping.items():
         f.write(f"{original_name} {new_index}\n")
 
 
 n_samples = len(combined_list)
-container = "./container"
+container_dir = config["container"]
 script_sif = "./scripts"
+# regenie writes one result file per phenotype: <prefix>_<phenotype>.regenie; the case/control status is the "Case" column
+phenotype = "Case"
 
 
 
@@ -50,9 +55,8 @@ localrules: create_covariates_file, create_phenotype_file, deeprvat_preprocessin
 
 rule all:
     input:
-        os.path.join(config["out_dir"], "snp.regenie"),
-        expand(config["out_dir"], "snp_gene_{
-        }.regenie", anno_file_wildcards=anno_file_wildcards),
+        os.path.join(config["out_dir"], f"snp_{phenotype}.regenie"),
+        expand(os.path.join(config["out_dir"], f"snp_gene_{{anno_file_wildcards}}_{phenotype}.regenie"), anno_file_wildcards=anno_file_wildcards),
 #        os.path.join(config["out_dir_roh"], "roh_results.tsv"), # if roh analysis is desired, uncomment this line
 
 
@@ -70,7 +74,7 @@ rule merge_intersected_SNP_deepvariant_vcf_files:
         runtime = lambda wildcards, attempt: ( 1800 * attempt ),
         partition = config["high_memory_queue"],
     singularity:
-        os.path.join(container,"glnexus.sif")
+        os.path.join(container_dir,"glnexus.sif")
     params:
         input_files = lambda wildcards, input, output: " ".join(input.inp1 + input.inp2),
     shell:
@@ -92,7 +96,7 @@ rule QC_normalize_SNP_deepvariant_cohort_file:
         mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
         runtime = lambda wildcards, attempt: ( 200 * attempt ),
     singularity:
-        os.path.join(container, "bcftools.sif")
+        os.path.join(container_dir, "bcftools.sif")
     params:
         sample_map = config["sample_map"],
         fasta = os.path.join(config["ref_dir_gatk"], config["ref_fasta"])
@@ -121,7 +125,7 @@ rule create_phenotype_file:
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
     params:
         sample_ids = config["sample_map"],
-        temp_out = os.path.join(config["out_dir"], "samples_information.tsv")
+        temp_out = os.path.join(config["out_dir"], "samples_information.tsv"),
         case_crams = config["case_crams"],
         control_crams = config["control_crams"],
         case_calls = config["case_calls"],
@@ -141,7 +145,7 @@ rule create_phenotype_file:
 # Plink creates a bed bim bam fileset. In the bim file, ALT comes before REF!! This is important for downstream usage of regenie, since --ref-first should be omitted from the command line call!
 rule plink2_create_bed:
     input:
-        vcf = os.path.join(config["out_dir"],"cohort.SNP.vcf.gz")
+        vcf = os.path.join(config["out_dir"],"cohort.SNP.vcf.gz"),
         sample_sex = os.path.join(config["out_dir"], "sample_sex.txt"),
     output:
         bed = os.path.join(config["out_dir"], "cohort.SNP.bed"),
@@ -151,13 +155,13 @@ rule plink2_create_bed:
         mem_mb = lambda wildcards, attempt: ( 40000 * attempt ),
         runtime = lambda wildcards, attempt: ( 200 * attempt ),
     params:
-        os.path.join(config["out_dir"], "cohort.SNP"),
+        prefix = os.path.join(config["out_dir"], "cohort.SNP"),
         script_sif = script_sif
     conda:
         os.path.join(script_sif,"conda_snp.yaml")
     shell:
         """
-        {params.script_sif}/plink2 --vcf {input.vcf} --make-bed --out {params} --threads {threads} --update-sex {input.sample_sex} --vcf-half-call missing --split-par hg38
+        {params.script_sif}/plink2 --vcf {input.vcf} --make-bed --out {params.prefix} --threads {threads} --update-sex {input.sample_sex} --vcf-half-call missing --split-par hg38
         """
 
 
@@ -173,7 +177,7 @@ rule plink2_pca:
         runtime = lambda wildcards, attempt: ( 200 * attempt ),
     params:
         bed = os.path.join(config["out_dir"], "cohort.SNP"),
-        path = directory(config["out_dir"]),
+        path = os.path.join(config["out_dir"], ""),
         script_sif = script_sif,
     conda:
         os.path.join(script_sif,"conda_snp.yaml")
@@ -219,7 +223,7 @@ rule filter_zero_variance_snps:
         mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
         runtime = lambda wildcards, attempt: ( 200 * attempt ),
     singularity:
-        os.path.join(container,"bcftools.sif")
+        os.path.join(container_dir,"bcftools.sif")
     shell:
         """
         bcftools query -f '%ID[\t%GT]\n' {input.vcf} | awk '
@@ -334,7 +338,7 @@ rule regenie_step1:
         bed = os.path.join(config["out_dir"], "cohort.SNP"),
         run_name = os.path.join(config["out_dir"], "snp"),
     singularity:
-        os.path.join(container, "regenie.sif")
+        os.path.join(container_dir, "regenie.sif")
     shell:
         """
         rm {input.fam}
@@ -358,17 +362,16 @@ rule regenie_step2:
         phenotype = os.path.join(config["out_dir"], "phenotype.txt"),
         covariates = os.path.join(config["out_dir"], "covariates.txt"),
     output:
-        os.path.join(config["out_dir"], "snp.regenie"),
+        os.path.join(config["out_dir"], f"snp_{phenotype}.regenie"),
     threads: lambda wildcards, attempt: ( 10 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 75000 * attempt ),
         runtime = lambda wildcards, attempt: ( 1200 * attempt ),
-        partition = 'epyc',
     params:
         bed = os.path.join(config["out_dir"], "cohort.SNP"),
         run_name = os.path.join(config["out_dir"], "snp"),
     singularity:
-        os.path.join(container, "regenie.sif")
+        os.path.join(container_dir, "regenie.sif")
     shell:
         """
         regenie \
@@ -402,12 +405,13 @@ rule prepare_deeprvat_preprocessing:
         mem_mb = lambda wildcards, attempt: ( 120000 * attempt ),
         runtime = lambda wildcards, attempt: ( 1000 * attempt ),
     singularity:
-        os.path.join(container, "bcftools.sif")
+        os.path.join(container_dir, "bcftools.sif")
     params:
-        target_dir_vcf_split = directory(os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/raw_data/")),
+        target_dir_vcf_split = os.path.join(config["out_dir"], "deeprvat_annotation/preprocessing_and_annotation/raw_data/"),
         tbi = os.path.join(config["out_dir"], "cohort.SNP.vcf.gz.tbi")
     shell:
         """
+        mkdir -p {params.target_dir_vcf_split}
         touch {params.tbi}
         chromosomes=($(seq 1 22) X Y)
         for chr in "${{chromosomes[@]}}"; do
@@ -432,9 +436,9 @@ rule deeprvat_preprocessing:
     conda:
         config["conda_env_deeprvat_preprocess_name"]
     params:
-        config = config["config_deeprvat_preprocess"],
-        deeprvat_dir = config["deeprvat_dir"],
-        snakemake_profile = os.path.join(script_sif, "snakemake_profile_cookiecutter")
+        config = os.path.abspath(config["config_deeprvat_preprocess"]),
+        deeprvat_dir = os.path.abspath(config["deeprvat_dir"]),
+        snakemake_profile = os.path.abspath(os.path.join(script_sif, "snakemake_profile_cookiecutter"))
     shell:
         """
         cd {params.deeprvat_dir}
@@ -451,11 +455,11 @@ rule deeprvat_annotation:
         mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
         runtime = lambda wildcards, attempt: ( 10000 * attempt ),
     conda:
-        config["conda_env_deeprvat_annotation_name"]
+        config["conda_env_deeprvat_annotations_name"]
     params:
-        config = config["config_deeprvat_annotation"],
-        deeprvat_dir = config["deeprvat_dir"],
-        snakemake_profile = os.path.join(script_sif, "snakemake_profile_cookiecutter")
+        config = os.path.abspath(config["config_deeprvat_annotation"]),
+        deeprvat_dir = os.path.abspath(config["deeprvat_dir"]),
+        snakemake_profile = os.path.abspath(os.path.join(script_sif, "snakemake_profile_cookiecutter"))
     shell:
         """
         cd {params.deeprvat_dir}
@@ -494,7 +498,7 @@ rule embed_anno:
     input:
         anno = os.path.join(config["out_dir"], "anno_file.txt"),
     output:
-        anno = expand(config["out_dir"], "anno_file_{anno_file_wildcards}_embedding.txt",anno_file_wildcards=anno_file_wildcards),
+        anno = expand(os.path.join(config["out_dir"], "anno_file_{anno_file_wildcards}_embedding.txt"), anno_file_wildcards=anno_file_wildcards),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 1000 * attempt ),
@@ -522,17 +526,17 @@ rule regenie_step2_gene_burden:
         set = os.path.join(config["out_dir"], "set_file.txt"),
         anno = os.path.join(config["out_dir"], "anno_file_{anno_file_wildcards}_embedding.txt"),
     output:
-        os.path.join(config["out_dir"], "snp_gene_{anno_file_wildcards}.regenie"),
+        os.path.join(config["out_dir"], "snp_gene_{anno_file_wildcards}_" + phenotype + ".regenie"),
     threads: lambda wildcards, attempt: ( 5 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 38000 * attempt ),
         runtime = lambda wildcards, attempt: ( 1200 * attempt ),
     params:
         bed = os.path.join(config["out_dir"], "cohort.SNP"),
-        run_name =lambda wildcards: os.path.join(config["out_dir"], "snp_gene_{wildcards.anno_file_wildcards}"),
-        mask=lambda wildcards: os.path.join("./references", "mask_file_{wildcards.anno_file_wildcards}.txt"),
+        run_name = lambda wildcards: os.path.join(config["out_dir"], f"snp_gene_{wildcards.anno_file_wildcards}"),
+        mask = lambda wildcards: os.path.join("./references", f"mask_file_{wildcards.anno_file_wildcards}.txt"),
     singularity:
-        os.path.join(container, "regenie.sif")
+        os.path.join(container_dir, "regenie.sif")
     shell:
         """
         regenie \
@@ -566,32 +570,29 @@ rule regenie_step2_gene_burden:
 
 ####### ROH ANALYSIS #######
 
+# Table "<integer ID> <sample name> <status>" (status: 1 = control, 2 = case). The cohort VCF uses the integer IDs
+# from sample_map; this table is used to put sample names and case/control status into the PLINK .fam file.
 rule prepare_fam_for_roh:
     input:
         os.path.join(config["out_dir"],"cohort.SNP.vcf.gz")
     output:
-        os.path.join(config["out_dir_roh"], "correct.fam"),
+        os.path.join(config["out_dir_roh"], "sample_status.tsv"),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 1000 * attempt ),
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
-    conda:
-        os.path.join(script_sif,"conda_snp.yaml")
     run:
-        # Open the target TSV for writing
         with open(output[0], 'w') as out:
-            # First emit all controls (last column = 1)
             for name in controls:
-                out.write(f"{name}\t{name}\t0\t0\t0\t1\n")
-            # Then all cases        (last column = 2)
+                out.write(f"{sample_mapping[name]}\t{name}\t1\n")
             for name in cases:
-                out.write(f"{name}\t{name}\t0\t0\t0\t2\n")
+                out.write(f"{sample_mapping[name]}\t{name}\t2\n")
 
 
 rule roh_analysis:
     input:
         vcf = os.path.join(config["out_dir"],"cohort.SNP.vcf.gz"),
-        correct_fam = os.path.join(config["out_dir_roh"], "correct.fam"),
+        sample_status = os.path.join(config["out_dir_roh"], "sample_status.tsv"),
     output:
         os.path.join(config["out_dir_roh"], "roh.hom.summary"),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
@@ -607,21 +608,25 @@ rule roh_analysis:
         """
         # 1. convert VCF → PLINK (all samples at once)
         {params.plink_executable} --make-bed \
-        --vcf {input.vcf} \
-                --double-id \
-                --vcf-half-call 'm' \
-            --out {params.out_dir}
+            --vcf {input.vcf} \
+            --double-id \
+            --vcf-half-call 'm' \
+            --out {params.out_dir}/cohort
 
+        # 2. .fam with sample names and case/control status, in the sample order of the VCF
+        awk 'NR==FNR {{ name[$1]=$2; status[$1]=$3; next }} {{ print name[$2], name[$2], 0, 0, 0, status[$2] }}' \
+            {input.sample_status} {params.out_dir}/cohort.fam > {params.out_dir}/cohort_named.fam
 
-        {params.plink_executable} --bfile params.{out_dir} \
-            --fam   {input.correct_fam} \
+        # 3. call runs of homozygosity
+        {params.plink_executable} --bfile {params.out_dir}/cohort \
+            --fam   {params.out_dir}/cohort_named.fam \
             --homozyg \
             --homozyg-window-snp 50  --homozyg-snp 50 \
             --homozyg-kb 1500        --homozyg-gap 1000 \
             --homozyg-density 50     --homozyg-window-missing 5 \
             --homozyg-window-het 1 \
             --allow-no-sex \
-            --out   params.{out_dir}/roh
+            --out   {params.out_dir}/roh
         """
 
 
@@ -645,29 +650,29 @@ rule post_analysis_roh:
     shell:
         """
         awk '
-        BEGIN {
+        BEGIN {{
             # Split on any run of space/tab, output with a single space
             FS = "[ \t]+"; OFS = " "
-        }
-        NR==1 {
+        }}
+        NR==1 {{
             # On the header line, remember which fields are AFF and UNAFF
-            for (i=1; i<=NF; i++) {
+            for (i=1; i<=NF; i++) {{
             if ($i=="AFF")   aff_col = i
             if ($i=="UNAFF") unaff_col = i
-            }
+            }}
             print   # always keep header
             next
-        }
-        {
+        }}
+        {{
             # Only keep rows where NOT both AFF and UNAFF are zero
-            if (!($aff_col == "0" && $unaff_col == "0")) {
+            if (!($aff_col == "0" && $unaff_col == "0")) {{
             $1 = $1   # rebuild $0 with normalized OFS
             print
-            }
-        }
+            }}
+        }}
         ' {input.roh_summary} | gzip > {params.roh_processed}
 
         
 
-        python {script_sif}/ROH_analysis.py --input {params.roh_processed} --roh.hom {params.roh_hom} --family {params.family_ids} --len_cases {params.len_cases} --len_controls {params.len_controls} --output {output}
+        python {script_sif}/ROH_analysis.py --input {params.roh_processed} --roh_hom {params.roh_hom} --family {params.family_ids} --len_cases {params.len_cases} --len_controls {params.len_controls} --output {output}
         """
