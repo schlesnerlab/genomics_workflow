@@ -1,21 +1,39 @@
 #!/usr/bin/env bash
-# Script to update the 6th column of an input file based on name mappings.
-# Usage: ./update_col6.sh <input_file> <mapping_file> <output_file>
-# /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/git_schlesnerlab/complete_workflow_publish/scripts/ROH_fam_adjustment.sh /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/fALS.fam /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/results_fALS/input_data/sample_rename.txt /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/fALS/correct.fam
+# Set the phenotype column (6th column) of a PLINK .fam file for the ROH
+# case-control analysis.
+#
+# The .fam sample names (1st column) are the renamed IDs used for REGENIE/PLINK;
+# <mapping_file> maps them back to the original sample names ("old_name
+# new_name" per line, as in the workflow's sample_map file). For each .fam row:
+#   6th column = 1  (control)  if the original name is an immediate
+#                              sub-directory of <control_dir>
+#   6th column = 2  (case)     if the name is in the mapping but not a control
+#   6th column = -9 (missing)  if the name is not in the mapping
+# Debug messages (control directory names, mapped names) go to stderr.
+#
+# Usage: ROH_fam_adjustment.sh <input_file> <mapping_file> <output_file> <control_dir>
+#   <input_file>    PLINK .fam file to update
+#   <mapping_file>  "old_name new_name" sample rename file
+#   <output_file>   updated .fam file (space-separated)
+#   <control_dir>   directory with one sub-directory per control sample, named
+#                   by its original sample name (e.g. nf-core/sarek
+#                   <outdir>/preprocessing/recalibrated of the control cohort)
+#
+# Example:
+#   ROH_fam_adjustment.sh path/to/roh/cohort.fam path/to/sample_map.tsv \
+#     path/to/roh/correct.fam path/to/results_control/preprocessing/recalibrated
 
-#!/usr/bin/env bash
 set -euo pipefail
 
-if [[ "$#" -ne 3 ]]; then
-  echo "Usage: $0 <input_file> <mapping_file> <output_file>" >&2
+if [[ "$#" -ne 4 ]]; then
+  echo "Usage: $0 <input_file> <mapping_file> <output_file> <control_dir>" >&2
   exit 1
 fi
 
 input_file=$1
 mapping_file=$2
 output_file=$3
-
-base_dir="/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_egypt_control_hg38/preprocessing/recalibrated"
+base_dir=$4
 
 # Ensure files/dir exist
 if [[ ! -f "$mapping_file" ]]; then
@@ -85,6 +103,8 @@ NR == FNR {
 ' "$mapping_file" "$input_file" > "$output_file"
 
 
+# Alternative rule kept for reference (not executed): controls identified by
+# an original sample name starting with HG or NA instead of <control_dir>.
 : <<'COMMENT'
 {
     # For each line in the input file, examine the first column (sample name)

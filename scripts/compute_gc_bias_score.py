@@ -1,21 +1,40 @@
 #!/usr/bin/env python3
 """
-Compute the per-sample GC-bias score, following the exact methodology used in
-GC_bias/analyze_freq.ipynb to produce the other gc_biased_*.tsv files
-(e.g. gc_biased_wo_egypt.tsv, gc_biased_egypt_reference.tsv):
+Compute a per-sample GC-bias score from deepTools computeGCBias output.
 
-  1. Read the 3rd column (observed/expected read ratio) of each sample's
-     deepTools computeGCBias --GCbiasFrequencies output
-     (GC_bias/freq/<sample>.txt).
-  2. log2-transform that column.
-  3. Keep only the middle portion of the file (index 20%-70% of its length),
-     to avoid the noisy low-/high-GC extremes.
-  4. Score = fraction of |log2(obs/exp)| > 0.5 within that middle portion.
+Input: for every sample ID in --sample-list, the file <freq-dir>/<sample>.txt
+written by `computeGCBias --GCbiasFrequenciesFile` (space-separated, no
+header, one row per GC base count of a fragment, i.e. from 0% to 100% GC;
+columns: observed read count, expected count from the genome, and their
+scaled observed/expected ratio, which deepTools sets to 1 where either count
+is 0).
 
-Use this for cohorts that don't already have a precomputed gc_biased_*.tsv
-(e.g. the caucasian reference/control cohort), then feed the resulting TSV
-into plot_cnv_counts_vs_gc_bias.py / plot_str_counts_vs_gc_bias.py via
---gc-bias-tsv.
+Score, per sample:
+  1. Read the 3rd column (observed/expected ratio).
+  2. log2-transform it.
+  3. Keep only the rows from 20% to 70% of the file length (i.e. roughly the
+     20-70% GC range), to avoid the noisy low-/high-GC extremes.
+  4. Score = fraction of those rows with |log2(obs/exp)| > 0.5, i.e. GC
+     contents whose coverage deviates more than ~1.4-fold from expectation.
+The score ranges from 0 (no deviating GC bin) to 1 (all bins deviate).
+
+Output: a TSV with a header line and two columns, `list1` (sample ID) and
+`list2` (score), sorted by score in descending order. Samples without a
+frequency file are skipped with a warning on stderr.
+
+No sample-level cut-off is applied: the output lists the score of every
+sample. To build a `samples_to_exclude` file for the workflow (one sample ID
+per line, no header), choose a score threshold and keep the IDs above it,
+e.g.  awk -F'\\t' 'NR > 1 && $2 > THRESHOLD {print $1}' scores.tsv
+
+The output TSV is also the --gc-bias-tsv input of the GC-bias QC plots in
+thesis_analyses/.
+
+Example:
+  python compute_gc_bias_score.py \\
+    --freq-dir path/to/computeGCBias_frequencies \\
+    --sample-list path/to/samples.txt \\
+    --output path/to/gc_bias_scores.tsv
 """
 import argparse
 import sys
@@ -24,6 +43,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+# Bounds of the retained row range, as fractions of the file length
+# (not score cut-offs).
 MIN_THRESHOLD = 0.2
 MAX_THRESHOLD = 0.7
 
@@ -40,14 +61,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--freq-dir",
-        default="/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/GC_bias/freq",
-        help="Directory containing deepTools computeGCBias --GCbiasFrequencies output, one <sample>.txt per sample",
+        required=True,
+        help="Directory containing deepTools computeGCBias --GCbiasFrequenciesFile output, one <sample>.txt per sample",
     )
     parser.add_argument("--sample-list", required=True, help="File with one sample ID per line")
     parser.add_argument(
         "--output",
         required=True,
-        help="Output TSV (list1/list2 columns, matching the existing gc_biased_*.tsv files)",
+        help="Output TSV: header line, then sample ID (column 'list1') and GC-bias score (column 'list2'), sorted by score descending",
     )
     args = parser.parse_args()
 

@@ -7,8 +7,7 @@
 #SBATCH --partition=epyc
 #SBATCH --propagate=NONE
 #SBATCH --account=bioinf
-#SBATCH --mail-type=FAIL
-#SBATCH --mail-user=jonas1.frank@uni-a.de
+# (partition/account above are those of the original cluster; adjust to yours)
 
 # Mean chrM sequencing depth per sample and cohort average +/- SD.
 #
@@ -32,21 +31,42 @@
 # +/- SD values reported elsewhere for these cohorts, and for at least one
 # cohort (controls) it demonstrably does not. Use accordingly.
 #
-# Usage: sbatch MT_depth_chrM.sh <cram_dir> <samples_list> <out_prefix>
-#   <cram_dir>      directory containing <sample>/<sample>.md.cram
-#   <samples_list>  one sample ID per line, exactly the cohort to include
-#                    (apply any GC-bias/pathogenic-carrier exclusions to this
-#                    list yourself beforehand -- this script does not do so)
-#   <out_prefix>    used to name the two output files below
+# Usage: sbatch MT_depth_chrM.sh <cram_dir> <samples_list> <out_prefix> <reference_fasta> <samtools_sif>
+#   <cram_dir>         directory containing <sample>/<sample>.md.cram
+#                      (nf-core/sarek: <outdir>/preprocessing/markduplicates)
+#   <samples_list>     one sample ID per line, exactly the cohort to include
+#                       (apply any GC-bias/pathogenic-carrier exclusions to this
+#                       list yourself beforehand -- this script does not do so)
+#   <out_prefix>       used to name the two output files below
+#   <reference_fasta>  reference FASTA the CRAMs were aligned to (GRCh38)
+#   <samtools_sif>     Singularity/Apptainer image providing samtools (1.17)
+#
+# Example:
+#   sbatch MT_depth_chrM.sh path/to/preprocessing/markduplicates \
+#     path/to/samples.txt cohortA \
+#     path/to/Homo_sapiens_assembly38.fasta path/to/container/samtools.sif
+#
+# If the CRAMs or the reference lie outside the paths Singularity/Apptainer
+# mounts by default, export SINGULARITY_BIND (or APPTAINER_BIND) with the
+# directories to bind before running, e.g. export SINGULARITY_BIND=/data
+#
+# Outputs (in the working directory):
+#   MT_depth_chrM_q60_<out_prefix>.tsv           sample<TAB>meandepth
+#   MT_depth_chrM_q60_<out_prefix>_summary.txt   n, cohort mean and SD
 
 set -euo pipefail
+
+if [[ "$#" -ne 5 ]]; then
+  echo "Usage: $0 <cram_dir> <samples_list> <out_prefix> <reference_fasta> <samtools_sif>" >&2
+  exit 1
+fi
 
 CRAM_DIR=$1
 SAMPLES=$2
 OUT_PREFIX=$3
+REF=$4
+SIF=$5
 
-SIF="/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ALS_workflow/scripts_setup/samtools.sif"
-REF="/hpc/gpfs2/home/u/frajonas/references_hg38/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta"
 OUT="MT_depth_chrM_q60_${OUT_PREFIX}.tsv"
 SUMMARY="MT_depth_chrM_q60_${OUT_PREFIX}_summary.txt"
 
@@ -59,7 +79,7 @@ while read -r sample; do
     echo "Missing CRAM for $sample, skipping" >&2
     continue
   fi
-  dp=$(singularity exec -B /hpc "$SIF" samtools coverage -r chrM -q 60 --reference "$REF" "$cram" \
+  dp=$(singularity exec "$SIF" samtools coverage -r chrM -q 60 --reference "$REF" "$cram" \
          | tail -1 | cut -f7)
   echo -e "${sample}\t${dp}" >> "$OUT"
 done < "$SAMPLES"

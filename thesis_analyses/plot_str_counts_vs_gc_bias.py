@@ -7,10 +7,15 @@ the resulting plots are directly visually comparable.
 
 STR counts are computed exactly as described in the thesis methods (variant
 counts, denovo STRs): the number of variant rows in the ExpansionHunterDenovo
-per-sample *.locus.tsv output (excluding the header row).
+per-sample *.locus.tsv output (excluding the header row), found in the
+workflow's variant_calling/STR/denovo folder.
 
-GC-bias scores are read from a two-column TSV (sample<TAB>score), e.g.
-GC_bias/gc_biased_wo_egypt.tsv, produced from deepTools computeGCBias output.
+GC-bias scores are read from a two-column TSV with a header line
+(sample<TAB>score), as written by scripts/compute_gc_bias_score.py from
+deepTools computeGCBias output.
+
+Samples listed in --gc-critical-samples (one sample ID per line; the samples
+excluded from the thesis analyses as GC-critical) are highlighted in red.
 
 This is the STR-count counterpart of plot_cnv_counts_vs_gc_bias.py; see that
 script's docstring for a full example invocation with multiple cohorts.
@@ -23,13 +28,6 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 from scipy.stats import spearmanr
-
-DEFAULT_STR_DIRS = [
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_caucasian_reference_hg38/variant_calling/STR/denovo",
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_fALS_hg38/variant_calling/STR/denovo",
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_sALS_hg38/variant_calling/STR/denovo",
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_FTD_hg38/variant_calling/STR/denovo",
-]
 
 # Sentinel value meaning "no whitelist / no gc-critical-samples file for this cohort"
 NONE_TOKEN = "NONE"
@@ -108,8 +106,9 @@ def main():
     parser.add_argument(
         "--str-dirs",
         nargs="+",
-        default=DEFAULT_STR_DIRS,
-        help="Directories to search (in order) for each sample's <sample>.locus.tsv ExpansionHunterDenovo output (shared across all cohorts)",
+        required=True,
+        help="Directories to search (in order) for each sample's <sample>.locus.tsv ExpansionHunterDenovo output, "
+             "i.e. the workflow's <result_dir>/variant_calling/STR/denovo of every cohort (shared across all cohorts)",
     )
     parser.add_argument(
         "--log-y",
