@@ -1,19 +1,15 @@
-name: mt_roh_env
+# Environment for the mtDNA contamination check (haplocheck, snakefile_main) and the
+# MT enrichment analysis (snakefile_mt).
+# Versions as listed in Supplementary Table S1 of the thesis unless marked otherwise.
+name: mt_env
 channels:
   - conda-forge
   - bioconda
+  - nodefaults
 dependencies:
-  - python=3.9             # Specify Python version
-  - pandas                 # For data manipulation
-  - numpy                  # For numerical operations
-  - scipy                  # Statistical functions including t-tests
-  - statsmodels            # Statistical models and hypothesis tests
-  - argparse               # Argument parsing (comes with Python base)
-  - csv                    # CSV reading/writing (comes with Python base)
-  - pathlib                # Path manipulations (comes with Python base)
-  - subprocess             # Subprocess management (comes with Python base)
-  - glob                   # File pattern matching (comes with Python base)
-  - os                     # Operating system interface (comes with Python base)
-  - fisher_exact           # From scipy.stats for Fisher's exact test
-  - haplocheck            # For haplotype checking
-  - bcftools
+  - python=3.10.8
+  - pandas=2.1.1
+  - numpy=1.26.2
+  - scipy=1.11.4
+  - statsmodels=0.14.1
+  - haplocheck=1.3.3
