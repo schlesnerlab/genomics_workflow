@@ -1,15 +1,19 @@
-# Import packages
+# Mitochondrial case/control analysis, using the merged mtDNA VCFs and haplogrep3 results of
+# snakefile_main for both cohorts:
+#   - per-variant enrichment of mtDNA SNVs (family-collapsed Fisher test; default target)
+#   - haplogroup enrichment (additional target: config["haplogroup_output"])
 import os
 
 # Define config file
-configfile: "./scripts/config_mt_roh.yaml"
+configfile: "./scripts/config_mt.yaml"
 
+script_sif = "./scripts"
 
 
 rule all:
     input:
-        config[variants_output],
-        #config[haplogroup_output]
+        config["variants_output"],
+        #config["haplogroup_output"]
 
 
 localrules: mt_variant_analysis, mt_haplogroup_analysis
@@ -17,10 +21,10 @@ localrules: mt_variant_analysis, mt_haplogroup_analysis
 
 rule mt_haplogroup_analysis:
     input:
-        cases = config[haplogrep_case],
-        controls = config[haplogrep_control],
+        cases = config["haplogrep_case"],
+        controls = config["haplogrep_control"],
     output:
-        config[haplogroup_output]
+        config["haplogroup_output"]
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
@@ -35,12 +39,12 @@ rule mt_haplogroup_analysis:
         """
 
 
-rule mt_haplogroup_analysis:
+rule mt_variant_analysis:
     input:
-        cases = config[variants_case],
-        controls = config[variants_control],
+        cases = config["variants_case"],
+        controls = config["variants_control"],
     output:
-        config[variants_output]
+        config["variants_output"]
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
@@ -53,4 +57,3 @@ rule mt_haplogroup_analysis:
         """
         python ./scripts/MT_variant_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --output {output}
         """
-
