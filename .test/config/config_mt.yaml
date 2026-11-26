@@ -1,0 +1,8 @@
+samples_to_exclude: ".test/data/samples_to_exclude.txt"
+family_file_cases: ".test/data/family_file.tsv"
+haplogrep_case: ".test/data/results_case/variant_calling/MT_analysis/haplogrep3"
+haplogrep_control: ".test/data/results_control/variant_calling/MT_analysis/haplogrep3"
+haplogroup_output: ".test/data/results/mt_analysis/haplogroup_enrichment.tsv"
+variants_case: ".test/data/results_case/variant_calling/MT_analysis/merged.vcf.gz"
+variants_control: ".test/data/results_control/variant_calling/MT_analysis/merged.vcf.gz"
+variants_output: ".test/data/results/mt_analysis/variant_enrichment.tsv"
