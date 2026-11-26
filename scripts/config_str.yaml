@@ -14,15 +14,15 @@ reference_file: "./references/str_reference_locus.tsv"
 str_out_min: "./results/str/str_out_min.tsv"
 str_out_max: "./results/str/str_out_max.tsv"
 str_out_p: "./results/str/str_out_p.tsv"
-only_cases: "./results/str/only_cases.tsv"
+str_only_cases: "./results/str/only_cases.tsv"
 
 
 # STR Denovo
 bp_around_genes: 100000
-# Look genome wide or only in genes and regions around genes specified by length_around_genes
-only_genes: True 
+# True: test only genes and bp_around_genes on both sides; False: genome-wide
+only_genes: True
 
-#Motif specific analysis parameters
+# Outlier thresholds (locus and motif level)
 z-score: 5
 min_aff: 3
 max_ctrl: 3
@@ -45,9 +45,10 @@ manifest: "./results/str_denovo/intermediate/manifest.tsv"
 multisample_profile: "./results/str_denovo/intermediate/multisample_profile.json"
 prefix: "./results/str_denovo/intermediate/str_denovo"
 
-str_denovo_case_control: "./results/str_denovo/case_control.tsv"
-str_denovo_outlier: "./results/str_denovo/outliers.tsv"
-str_denovo_case_control_motif: "./results/str_denovo/case_control_motif.tsv"
-str_denovo_outlier_motif: "./results/str_denovo/outliers_motif.tsv"
+# Raw ExpansionHunter Denovo results (inputs of the annotation step, must differ from the result_* files above)
+str_denovo_case_control: "./results/str_denovo/intermediate/ehdn_casecontrol_locus.tsv"
+str_denovo_outlier: "./results/str_denovo/intermediate/ehdn_outlier_locus.tsv"
+str_denovo_case_control_motif: "./results/str_denovo/intermediate/ehdn_casecontrol_motif.tsv"
+str_denovo_outlier_motif: "./results/str_denovo/intermediate/ehdn_outlier_motif.tsv"
 
 #------------------------------------------------------------------------------------------------------
