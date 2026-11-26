@@ -177,8 +177,10 @@ read-group sample name `<patient>_<sample>` against the sample ID.
 only. Samples that are not listed count as singletons. Related cases are collapsed to one
 representative per family in the analyses.
 
-**Samples to exclude** (`samples_to_exclude`): one sample ID per line (may be empty). In the
-thesis, libraries with marked GC bias were excluded from the case cohorts. The GC-bias score
+**Samples to exclude** (`samples_to_exclude`, in every stage 2 config): one sample ID per line
+(may be empty); these samples are left out of all case/control analyses. In the thesis, the list
+contained case libraries with marked GC bias and cases carrying known pathogenic variants or a
+C9orf72 repeat expansion. The GC-bias score
 (fraction of 20–70 % GC bins with |log2(observed/expected)| > 0.5 in deepTools
 `computeGCBias`) is computed with `scripts/compute_gc_bias_score.py`; a library was flagged if its
 score exceeded the mean score of the reference controls. Controls were not filtered.

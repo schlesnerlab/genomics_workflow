@@ -31,6 +31,12 @@ controls_gvcfs = config["controls_gvcfs"]
 cases = list_basenames_without_extension(cases_gvcfs)
 controls = list_basenames_without_extension(controls_gvcfs)
 
+# Samples listed in samples_to_exclude are left out of joint genotyping and all tests
+with open(config["samples_to_exclude"]) as fh:
+    samples_to_exclude = {line.strip() for line in fh if line.strip()}
+cases = [s for s in cases if s not in samples_to_exclude]
+controls = [s for s in controls if s not in samples_to_exclude]
+
 # Combine all samples into one list
 combined_list = cases + controls
 # Create a dictionary mapping each string to a unique integer starting from 1

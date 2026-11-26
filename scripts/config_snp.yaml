@@ -4,8 +4,12 @@ high_memory_queue: "mem"
 gpu_queue: "gpu"
 container: "./container"
 
+# Text file with one sample ID per line (may be empty); these samples are left out of the analysis
+# (in the thesis: GC-bias-flagged libraries and carriers of known pathogenic variants)
+samples_to_exclude: "path/to/file/with/samples/to/exclude"
+
 # Folders with the DeepVariant gVCFs (<sample>.deepvariant.g.vcf.gz) written by the main workflow.
-# Every gVCF in these folders is included in the analysis.
+# Every gVCF in these folders that is not in samples_to_exclude is included in the analysis.
 cases_gvcfs: "./results_case/variant_calling/SNP/deepvariant"
 controls_gvcfs: "./results_control/variant_calling/SNP/deepvariant"
 
