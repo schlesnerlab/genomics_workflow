@@ -12,6 +12,10 @@ variants_control: "./results_control/variant_calling/MT_analysis/merged.vcf.gz"
 variants_output: "./results/mt_analysis/variant_enrichment.tsv"
 
 family_file_cases: "/path/to/family_file"
+# Text file with one sample ID per line; these samples are removed from cases and controls before the
+# variant enrichment test (may be empty). Samples flagged by haplocheck in the main workflow
+# (variant_calling/MT_analysis/haplocheck_contaminated_samples.txt) are candidates for this list.
+samples_to_exclude: "path/to/file/with/samples/to/exclude"
 
 # The family file should be a tab-separated file with two columns:
 # SampleID and FamilyID, without a header.

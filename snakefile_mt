@@ -51,9 +51,10 @@ rule mt_variant_analysis:
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
     params:
         family_ids = config["family_file_cases"],
+        samples_to_exclude = config["samples_to_exclude"],
     conda:
         os.path.join(script_sif,"conda_mt.yaml")
     shell:
         """
-        python ./scripts/MT_variant_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --output {output}
+        python ./scripts/MT_variant_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --samples_to_exclude {params.samples_to_exclude} --output {output}
         """

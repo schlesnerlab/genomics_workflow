@@ -88,7 +88,15 @@ def main():
     ap.add_argument('--family_file', required=True,
                     help='Two-column TSV: SampleID<TAB>FamilyID')
     ap.add_argument('--output',     required=True, help='CSV result file')
+    ap.add_argument('--samples_to_exclude', default=None,
+                    help='Optional text file with one sample ID per line; these samples are '
+                         'removed from cases and controls before testing')
     args = ap.parse_args()
+
+    excluded_samples = set()
+    if args.samples_to_exclude:
+        with open(args.samples_to_exclude) as fh:
+            excluded_samples = {line.strip() for line in fh if line.strip()}
 
     # --- family map ---------------------------------------------------------
     fam_df = pd.read_csv(args.family_file, sep='\t',
@@ -101,12 +109,8 @@ def main():
     for col in samp_cases:
         cases[col] = cases[col].map(adjust_entry)
 
-    with open('/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/GC_C9_K45SNP_samples.txt', 'r') as file:
-        critical_samples = [line.strip() for line in file]
-
-    # Filter out critical samples
-    # Drop columns of cases which are in critical_samples
-    samp_cases = [s for s in samp_cases if s not in critical_samples]
+    # Drop excluded samples from the cases
+    samp_cases = [s for s in samp_cases if s not in excluded_samples]
     cases = cases.drop(columns=[s for s in cases.columns if s not in samp_cases and s not in hdr_cases[:9]])
 
     # --- load controls ------------------------------------------------------
@@ -115,6 +119,10 @@ def main():
 
     for col in samp_ctrls:
         controls[col] = controls[col].map(adjust_entry)
+
+    # Drop excluded samples from the controls
+    samp_ctrls = [s for s in samp_ctrls if s not in excluded_samples]
+    controls = controls.drop(columns=[s for s in controls.columns if s not in samp_ctrls and s not in hdr_ctrls[:9]])
 
     
     # --- drop highly missing variants --------------------------------------
