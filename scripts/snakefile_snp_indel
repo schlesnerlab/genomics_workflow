@@ -11,7 +11,7 @@ rule split_intervals:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 100 * attempt ),
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         scatter_dir = os.path.join(variant_calling_haplotypecaller_dir,"scatter"),
         scattered_lists = scattered_lists,
@@ -30,7 +30,7 @@ rule split_intervals:
 # Start variant calling using HaplotypeCaller using the scattered intervals
 rule call_gvcf:
     input:
-        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        inp1 = alignment_file,
         inp2 = os.path.join(variant_calling_haplotypecaller_dir, "scatter", "{lists}", "scattered.interval_list"),
         inp3 = expand(os.path.join(variant_calling_haplotypecaller_dir,"scatter","{lists}","scattered.interval_list"),lists = [f"temp_{i:04d}_of_{scattered_lists}" for i in range(1, scattered_lists+1)]),
     output:
@@ -40,7 +40,7 @@ rule call_gvcf:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 2400 * attempt ),
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         ref_fasta = ref_fasta,
         dbsnp = dbsnp_dir,
@@ -70,7 +70,7 @@ rule gather_gvcfs:
         runtime = lambda wildcards, attempt: ( 240 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         tmp_dir = tmp_dir,
         script_sif = script_sif,
@@ -114,7 +114,7 @@ rule consolidation_gvcf:
         runtime = lambda wildcards, attempt: ( 2400 * attempt ),
         partition = high_memory_queue
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         tmp_dir = tmp_dir,
     shell:
@@ -141,7 +141,7 @@ rule genotype_gvcf:
         mem_mb = lambda wildcards, attempt: ( 16000 * attempt ),
         runtime = lambda wildcards, attempt: ( 2400 * attempt ),
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         ref_fasta = ref_fasta,
         dbsnp = dbsnp_dir,
@@ -174,7 +174,7 @@ rule merge_gvcfs:
         runtime = lambda wildcards, attempt: ( 480 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         dict = ref_dict,
         tmp_dir = tmp_dir,
@@ -202,7 +202,7 @@ rule sort:
         runtime = lambda wildcards, attempt: ( 180 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"bcftools.sif")
+        os.path.join(container_dir,"bcftools.sif")
     params:
         scattered = expand(os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf{i}.vcf.gz"),i=range(number_of_interval_lists)),
     shell:
@@ -226,7 +226,7 @@ rule vcf_index:
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"samtools.sif")
+        os.path.join(container_dir,"samtools.sif")
     shell:
         """
         tabix -p vcf {input}
@@ -246,7 +246,7 @@ rule variant_recalibration_snps:
         runtime = lambda wildcards, attempt: ( 1400 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         ref_fasta = ref_fasta,
         dbsnp = dbsnp_dir,
@@ -287,7 +287,7 @@ rule variant_recalibration_indels:
         runtime = lambda wildcards, attempt: ( 700 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         ref_fasta = ref_fasta,
         dbsnp = dbsnp_dir,
@@ -325,7 +325,7 @@ rule apply_vqsr_snps:
         runtime = lambda wildcards, attempt: ( 480 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         ref_fasta = ref_fasta,
         tmp_dir = tmp_dir,
@@ -357,7 +357,7 @@ rule apply_vqsr_indels:
         runtime = lambda wildcards, attempt: ( 480 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         ref_fasta = ref_fasta,
         tmp_dir = tmp_dir,
@@ -387,7 +387,7 @@ rule merge_vqsr:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 480 * attempt ),
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         dict = ref_dict,
         tmp_dir = tmp_dir,
@@ -412,7 +412,7 @@ rule normalize_cohort_GATK:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 600 * attempt ),
     singularity:
-        os.path.join(container,"bcftools.sif")
+        os.path.join(container_dir,"bcftools.sif")
     params:
         ref_fasta = ref_fasta,
     shell:
@@ -430,7 +430,7 @@ rule QC_cohort_GATK:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 600 * attempt ),
     singularity:
-        os.path.join(container,"bcftools.sif")
+        os.path.join(container_dir,"bcftools.sif")
     params:
         temp_file = os.path.join(variant_calling_haplotypecaller_dir,"genotype_gvcf/genotype_gvcf_recal_merged_final_QC_1_von_2.vcf.gz"),
     shell:
@@ -447,7 +447,7 @@ rule QC_cohort_GATK:
 # Call SNP and INDELs for all samples with DeepVariants. Case dependent if patient is male or female!
 rule deep_variant:
     input:
-        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+        inp1 = alignment_file,
         inp2 = os.path.join(result_dir,"sex_dir/{sample}.txt"),
     output:
         out1 = os.path.join(variant_calling_deepvariant_dir,"{sample}.deepvariant.vcf.gz"),
@@ -457,7 +457,7 @@ rule deep_variant:
         mem_mb = lambda wildcards, attempt: ( 155000 * attempt ),
         runtime = lambda wildcards, attempt: ( 1200 * attempt ),
     singularity:
-        os.path.join(container,"deepvariant.sif")
+        os.path.join(container_dir,"deepvariant.sif")
     params:
         out_prefix = "{sample}",
         sample_number = len(samples),
@@ -467,7 +467,7 @@ rule deep_variant:
         log_dir = os.path.join(log_dir,"deepvariant/{sample}"),
         vcf = os.path.join(variant_calling_deepvariant_dir,"{sample}.deepvariant.vcf"),
         g_vcf = os.path.join(variant_calling_deepvariant_dir,"{sample}.deepvariant.g.vcf"),
-        par_regions = os.path.join(ref_dir,"GRCh38_PAR.bed"),
+        par_regions = par_bed,
     shell:
         """
         for ((i = 0; i < {params.sample_number}; i++)); do
@@ -500,7 +500,7 @@ rule merge_intersected_SNP_deepvariant_vcf_files:
         runtime = lambda wildcards, attempt: ( 1200 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"glnexus.sif")
+        os.path.join(container_dir,"glnexus.sif")
     params:
         input_files = lambda wildcards, input, output: " ".join([i for i in input]),
     shell:
@@ -523,7 +523,7 @@ rule postprocess_SNP_deepvariant_cohort_file:
         runtime = lambda wildcards, attempt: ( 1200 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"bcftools.sif")
+        os.path.join(container_dir,"bcftools.sif")
     shell:
         """
         bcftools view {input} | bgzip -@ {threads} -c > {output}
@@ -549,7 +549,7 @@ rule normalize_cohort_deepvariant:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 600 * attempt ),
     singularity:
-        os.path.join(container,"bcftools.sif")
+        os.path.join(container_dir,"bcftools.sif")
     params:
         ref_fasta = ref_fasta,
     shell:
@@ -567,7 +567,7 @@ rule QC_cohort_deepvariant:
         mem_mb = lambda wildcards, attempt: ( 15000 * attempt ),
         runtime = lambda wildcards, attempt: ( 600 * attempt ),
     singularity:
-        os.path.join(container,"bcftools.sif")
+        os.path.join(container_dir,"bcftools.sif")
     params:
         temp_file = os.path.join(variant_calling_deepvariant_dir,"cohort.SNP_QC_1_von_2.vcf.gz"),
     shell:

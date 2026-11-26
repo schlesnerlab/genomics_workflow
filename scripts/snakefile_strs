@@ -1,8 +1,7 @@
 # Run ExpansionHunter
 rule STR:
     input:
-        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
-        inp2 = os.path.join(result_dir,"sarek.done.txt"),
+        inp1 = alignment_file,
         inp3 = os.path.join(result_dir,"sex_dir/{sample}.txt"),
     output:
         out1 = os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}.vcf"),
@@ -14,7 +13,7 @@ rule STR:
         mem_mb = lambda wildcards, attempt: ( 3000 * attempt ),
         runtime = lambda wildcards, attempt: ( 10000 * attempt ),
     singularity:
-        os.path.join(container,"expansion-hunter.sif")
+        os.path.join(container_dir,"expansion-hunter.sif")
     params:
         out_prefix = "{wildcards.sample}",
         ref_fasta = ref_fasta,
@@ -42,15 +41,10 @@ rule STR:
         mv {wildcards.sample}_realigned.bam {wildcards.sample}.vcf {wildcards.sample}.json {output.out4}
         """
 
-#In egypt reference das: --> es wird anders geschnitten?
-#sample_name=$(echo $sample_name_2 | cut -d'_' -f1-2);
-#            if [[ $sample_name == {params.out_prefix} ]]; then
-#statt das:
-#if [[ $sample_name == *{params.out_prefix}_* ]]; then
 
 
 
-# Sorting and indexing of bam and vcf files. Necessary for visualization of STRs with REViewer! Executable in scripts_setup folder!
+# Sorting and indexing of bam and vcf files. Necessary for visualization of STRs with REViewer (not included).
 rule STR_2:
     input:
         inp1 = os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}.vcf"),
@@ -64,7 +58,7 @@ rule STR_2:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 180 * attempt ),
     singularity:
-        os.path.join(container,"samtools.sif")
+        os.path.join(container_dir,"samtools.sif")
     shell:
         """
         samtools sort -o {output.out2} {input.inp2}
@@ -73,7 +67,7 @@ rule STR_2:
         bgzip -@ {threads} {input.inp1}
         """
 
-# Merging of vcf files for joint jupyter analysis
+# Merge per-sample STR genotypes into one cohort VCF
 rule STR_3:
     input:
         vcf = expand(os.path.join(result_dir,"variant_calling/STR/{sample}/{sample}.vcf.gz"),sample = samples),
@@ -86,18 +80,17 @@ rule STR_3:
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"bcftools.sif")
+        os.path.join(container_dir,"bcftools.sif")
     shell:
         """
         bcftools merge -m all -O z -o {output} {input.vcf}
         """
 
 
-# Run ExpansionHunter_denovoo
+# Run ExpansionHunter Denovo (per-sample STR profile)
 rule STR_denovo:
     input:
-        inp1 = os.path.join(input_file_directory,"{sample}.{alignment_format}"),
-        inp2 = os.path.join(result_dir,"sarek.done.txt"),
+        inp1 = alignment_file,
     output:
         os.path.join(result_dir,"variant_calling/STR/denovo/{sample}.str_profile.json"),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
@@ -105,7 +98,7 @@ rule STR_denovo:
         mem_mb = lambda wildcards, attempt: ( 7000 * attempt ),
         runtime = lambda wildcards, attempt: ( 10000 * attempt ),
     singularity:
-        os.path.join(container,"expansion-hunter-denovo_0.9.0.sif")
+        os.path.join(container_dir,"expansion-hunter-denovo_0.9.0.sif")
     params:
         ref_fasta = ref_fasta,
         out_dir = os.path.join(result_dir,"variant_calling/STR/denovo/{sample}"),

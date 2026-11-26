@@ -1,37 +1,32 @@
+# Main workflow: per-cohort variant calling (SNVs/indels, CNVs, SVs, STRs, mtDNA)
+# Run once for the case cohort and once for the control cohort (config_main.yaml: case_or_control).
+
 # Import packages
 import os
 import pandas as pd
-import math
 
-
-def get_resources(rule_name):
-    return config["resources"].get(rule_name, {})
 
 # Define config file
 configfile: "./scripts/config_main.yaml"
 
 
+# Working directory; results are written to <work_dir>/results_<case_or_control>
+work_dir = config["absolute_path_to_workdir"]
+result_dir = os.path.join(work_dir, f"results_{config['case_or_control']}")
 
-
-# Workdirectory
-workdir = config["absolute_path_to_workdir"]
-# Directory to store results
-result_dir = f"{workdir}/results_{config['case_or_control']}"
-
-# Path of input csv file for nf-core/sarek
+# Text file with one sample ID per line (the "patient" column of the nf-core/sarek samplesheet)
 input_sample_sheet = config["sample_file"]
 
 high_memory_queue = config["high_memory_queue"]
 
-# SIF-files and script folder
+# Folder with helper scripts and conda environment files
 script_sif = "./scripts"
+# Folder with the Singularity images (<tool>.sif)
+container_dir = "./container"
 
-container = "./container"
 
 
-
-##### VARIABLES DEPENDEND ON THE GENOME WHICH IS USED
-# Directory to reference files (inside container):
+##### REFERENCE FILES (paths relative to ref_dir_gatk unless stated otherwise)
 ref_dir = config["ref_dir_gatk"]
 
 ref_fasta = os.path.join(ref_dir, config["ref_fasta"])
@@ -47,25 +42,30 @@ snps_hapmap_dir = os.path.join(ref_dir, config["snps_hapmap_dir"])
 snps_omni_1000G_dir = os.path.join(ref_dir, config["snps_omni_1000G_dir"])
 indel_mill_1000G_dir = os.path.join(ref_dir, config["indel_mill_1000G_dir"])
 indel_hg38_dir = os.path.join(ref_dir, config["indel_hg38_dir"])
+par_bed = os.path.join(ref_dir, config["par_bed"])
+gridss_ref_fasta = os.path.join(ref_dir, config["gridss_ref_fasta"])
+gridss_blacklist = os.path.join(ref_dir, config["gridss_blacklist"])
+rna_central_bed = os.path.join(ref_dir, config["rna_central_bed"])
+# absolute paths
 cpp_table = config["cpp_table"]
-mappability_map =  config["mappability_map"]
+mappability_map = config["mappability_map"]
 variant_catalog = config["variant_catalog"]
 phylogenetic_tree = config["phylogenetic_tree"]
 path_to_haplogrep = config["path_to_haplogrep"]
-genes = config["genes"]  # Bed file of gene coordinates
+genes = config["genes"]  # BED file of gene coordinates
 
 
 
-##### FIXED VARIABLES
+##### SAMPLES AND INPUT FILES
 with open(input_sample_sheet) as f:
-    samples = [line.strip() for line in f.readlines()]
+    samples = [line.strip() for line in f if line.strip()]
 
 n_samples = len(samples)
 
-# Path to recalibrated cram files
-raw_data = os.path.join(work_dir,config["folder_for_recalibrated"])
-mark_dup = os.path.join(work_dir,config["folder_for_marked_duplicates"])
-alignment_format = config["alignment_format"]
+# nf-core/sarek output folders, relative to work_dir ("{case_or_control}" is filled in from the config)
+raw_data = os.path.join(work_dir, config["folder_for_recalibrated"].format(case_or_control=config["case_or_control"]))
+mark_dup = os.path.join(work_dir, config["folder_for_marked_duplicates"].format(case_or_control=config["case_or_control"]))
+alignment_format = config["alignment_format"]  # "cram" or "bam"
 
 # Directory to store haplotypecaller results
 variant_calling_haplotypecaller_dir = os.path.join(result_dir,"variant_calling/SNP/haplotypecaller")
@@ -81,8 +81,8 @@ log_dir = "./logs"
 # Number of lists over which to scatter during CNV calling
 scattered_lists = config["scattered_lists"]
 
-# Directory for tmp-files
-tmp_dir = os.environ["TMPDIR"]
+# Directory for temporary files: $TMPDIR if set (e.g. by the cluster), otherwise cache_and_temp from the config
+tmp_dir = os.environ.get("TMPDIR", config["cache_and_temp"])
 
 
 
@@ -91,13 +91,15 @@ if config["regional_analysis"] == "no":
 else:
     input_file_directory = os.path.join(work_dir,"raw_data_regional")
 
+# Aligned reads per sample in the nf-core/sarek layout: <dir>/<sample>/<sample>.recal.<cram|bam>
+alignment_basename = "{sample}.recal." + alignment_format
+alignment_file = os.path.join(input_file_directory, "{sample}", alignment_basename)
+
 
 # RULES
-localrules: all, queue, mapping, map_index_to_sample, compress_vcf_intersected_CNV_files, compress_SV_gridss_files, compress_vcf_intersected_SV_files, compress_SNP_ALS_vcf, compress_SNP_ALS_deepvariant_vcf, stupid
+localrules: all, mapping, map_index_to_sample, compress_vcf_intersected_CNV_files, compress_SV_gridss_files, compress_vcf_intersected_SV_files, annotate_mt_snv_ids
 
-# Angabe der files, die am Ende des Workflows erzeugt wurden
-# If to run the whole pipeline:
-
+# Final output files of the main workflow
 rule all:
     input:
         os.path.join(variant_calling_deepvariant_dir,"cohort.SNP_QC_norm.vcf.gz"),
@@ -108,8 +110,9 @@ rule all:
         os.path.join(result_dir,"variant_calling/CNV/CNV_germline.vcf.gz"),
         os.path.join(result_dir,"variant_calling/SV/SV_germline.vcf.gz"),
         os.path.join(result_dir,"relatedness.relatedness2"),
-        os.path.join(result_dir,"ncRNA/done.txt"), 
+        os.path.join(result_dir,"ncRNA/done.txt"),
         os.path.join(result_dir,"variant_calling/MT_analysis/haplogrep3"),
+        os.path.join(result_dir,"variant_calling/MT_analysis/haplocheck_contaminated_samples.txt"),
 
 
 
@@ -121,24 +124,25 @@ if config["regional_analysis"] == "yes":
 
         rule preprocess_regional_analysis:
             input:
-                os.path.join(raw_data,"{sample}.{alignment_format}"),
+                os.path.join(raw_data, "{sample}", alignment_basename),
             output:
-                os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+                alignment_file,
             threads: lambda wildcards, attempt: ( 1 * attempt ),
             resources: 
                 mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
                 runtime = lambda wildcards, attempt: ( 120 ),
             singularity:
-                os.path.join(container,"samtools.sif")
+                os.path.join(container_dir,"samtools.sif")
             params:
                 bed_file = config["regions_bed_file"],
                 fasta = ref_fasta,
+                fmt = alignment_format,
             shell:
                 """
                 samtools view \
                 -T {params.fasta} \
                 -L {params.bed_file} \
-                -C \
+                -O {params.fmt} \
                 -o {output} \
                 {input}
 
@@ -152,9 +156,9 @@ if config["regional_analysis"] == "yes":
 
         rule preprocess_regional_analysis_genes:
             input:
-                os.path.join(raw_data,"{sample}.{alignment_format}"),
+                os.path.join(raw_data, "{sample}", alignment_basename),
             output:
-                os.path.join(input_file_directory,"{sample}.{alignment_format}"),
+                alignment_file,
             threads: lambda wildcards, attempt: ( 1 * attempt ),
             resources: 
                 mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
@@ -166,36 +170,38 @@ if config["regional_analysis"] == "yes":
                 fasta = ref_fasta,
                 kbp_ext = config["kbp_extension"],
                 bed_file = genes,
+                fmt = alignment_format,
             shell:
                 """
                 # 1) Filter to only genes in GENE_LIST
                 #    Build an awk lookup of gene → true, then select only lines where $4 is in that set.
+                tmp=$(mktemp -d)
                 awk '
-                NR==FNR { keep[$1]=1; next }
+                NR==FNR {{ keep[$1]=1; next }}
                 $4 in keep
-                ' {params.gene_list} {params.bed_file} > ./filtered.bed
+                ' {params.gene_list} {params.bed_file} > $tmp/filtered.bed
 
                 # 2) Extend by KBP_EXT*1000 bp, clipping to chromosome bounds.
                 #    bedtools slop will automatically floor at 0 and cap at chrom size if you pass -g.
                 #    It reads only the first two columns from the .fai (chr & size).
                 bedtools slop \
-                -i ./filtered.bed \
+                -i $tmp/filtered.bed \
                 -g {params.fasta}.fai \
                 -b $(( {params.kbp_ext} * 1000 )) \
-                > ./extended.bed
+                > $tmp/extended.bed
 
 
                 samtools view \
                 -T {params.fasta} \
-                -L ./extended.bed \
-                -C \
+                -L $tmp/extended.bed \
+                -O {params.fmt} \
                 -o {output} \
                 {input}
 
                 # 3) Index the new CRAM 
                 samtools index {output}
 
-                rm ./filtered.bed ./extended.bed
+                rm -r $tmp
                 """        
 
 
@@ -243,7 +249,7 @@ rule check_relatedness:
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 20 * n_samples * attempt ),
     singularity:
-        os.path.join(container,"vcftools.sif")
+        os.path.join(container_dir,"vcftools.sif")
     params:
         outdir = os.path.join(result_dir,"relatedness")
     shell:
@@ -270,10 +276,10 @@ rule ncRNA:
         mem_mb = lambda wildcards, attempt: ( 16000 * attempt ),
         runtime = lambda wildcards, attempt: ( 360 * attempt ),
     singularity:
-        os.path.join(container,"bedtools.sif")
+        os.path.join(container_dir,"bedtools.sif")
     params:
         ncRNA_dir = os.path.join(result_dir,"ncRNA"),
-        RNA_bed = os.path.join(ref_dir,"rna_central_GRCh38.bed.gz"),
+        RNA_bed = rna_central_bed,
         snv_deepvariant_output = os.path.join(result_dir,"ncRNA/SNP_ncRNA_deepvariant.vcf.gz"),
         snv_gatk_output = os.path.join(result_dir,"ncRNA/SNP_ncRNA_gatk.vcf.gz"),
         cnv_output = os.path.join(result_dir,"ncRNA/CNV_ncRNA.vcf.gz"),
