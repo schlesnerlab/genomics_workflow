@@ -1,0 +1,33 @@
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Snakemake and Nextflow run state
+.snakemake/
+logs/
+tmp/
+GLnexus.DB/
+.nextflow/
+.nextflow.log*
+work/
+output/
+
+# Data: alignments, results and downloaded resources never belong in the repository
+results/
+results_case/
+results_control/
+raw_data_regional/
+container/*.sif
+deeprvat/
+trees/
+references/*
+!references/mask_file_*.txt
+!references/str_reference_locus.tsv
+
+# Executables placed in scripts/ (see README)
+scripts/plink2
+scripts/picard.jar
+
+# Created by .test/run_dryrun.sh
+.test/data/
