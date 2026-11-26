@@ -1,4 +1,6 @@
-# Import packages
+# CNV case/control analysis: compares the merged CNV calls of the case and control cohorts
+# (outputs of snakefile_main) and reports candidate CNVs per analysis set (A1: autosomes in/near genes,
+# A2/A3: chrX/chrY, A4: autosomes outside genes).
 import os
 
 # Define config file
@@ -56,7 +58,7 @@ rule coverage_file:
         outdir = config["out_dir"],
     shell:
         """
-        gunzip -c {input} | awk 'BEGIN {FS="[: \t]"; OFS="\t"} {print $1, $2, $4}' | gzip > {params.outdir}/genome_coverage.bed.gz
+        gunzip -c {input} | awk 'BEGIN {{FS="[: \t]"; OFS="\t"}} {{print $1, $2, $4}}' | gzip > {params.outdir}/genome_coverage.bed.gz
         python ./scripts/create_genome_blocks.py --coverage_file {params.outdir}/genome_coverage.bed.gz --outfile {params.outdir}/genome_blocks.bed.gz
         """
 
@@ -81,7 +83,7 @@ rule case_control:
         case_calls = config["case_calls"],
         control_calls = config["control_calls"],
         samples_to_exclude = config["samples_to_exclude"],
-        constraint_file = config["constraint_file"]
+        constraint_file = config["constraint_file"],
         family_file_cases = config["family_file_cases"]
     shell:
         """
@@ -128,7 +130,8 @@ rule prepare_only_cases:
 
 rule autosomes_genes_only_cases:
     input:
-        os.path.join(config["out_dir"],"save_intermediate_results_df.tsv"),
+        intermediate = os.path.join(config["out_dir"],"save_intermediate_results_df.tsv"),
+        coverage_file = os.path.join(config["out_dir"],"genome_blocks.bed.gz"),
     output:
         os.path.join(config["out_dir"],"results_only_cases_A1_gene.tsv"),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
@@ -167,7 +170,8 @@ rule autosomes_genes_only_cases:
 
 rule gonosomes_only_cases:
     input:
-        os.path.join(config["out_dir"],"save_intermediate_results_df.tsv"),
+        intermediate = os.path.join(config["out_dir"],"save_intermediate_results_df.tsv"),
+        coverage_file = os.path.join(config["out_dir"],"genome_blocks.bed.gz"),
     output:
         os.path.join(config["out_dir"],"results_only_cases_A2_chrX_gene.tsv"),
         os.path.join(config["out_dir"],"results_only_cases_A3_chrY_gene.tsv"),
@@ -207,7 +211,8 @@ rule gonosomes_only_cases:
 
 rule autosomes_no_genes_only_cases:
     input:
-        os.path.join(config["out_dir"],"save_intermediate_results_df.tsv"),
+        intermediate = os.path.join(config["out_dir"],"save_intermediate_results_df.tsv"),
+        coverage_file = os.path.join(config["out_dir"],"genome_blocks.bed.gz"),
     output:
         os.path.join(config["out_dir"],"results_only_cases_A4_no_gene.tsv"),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
