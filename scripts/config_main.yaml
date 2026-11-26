@@ -72,10 +72,10 @@ cpp_table: "/path/to/contig_ploidy_priors.tsv"
 mappability_map: "path/to/hg38.map.fa.gz"
 # ExpansionHunter variant catalog (JSON)
 variant_catalog: "path/to/variant_catalog.json"
-# haplogrep3 executable and the name of the phylogenetic tree to use; the tree must be installed
-# in the haplogrep3 folder (e.g. "phylotree-rcrs@17.2", see `haplogrep3 trees`)
+# haplogrep3 executable and the phylogenetic tree to use (PhyloTree Build 17.2, rCRS-based); the tree must
+# be installed in the haplogrep3 folder (see `haplogrep3 trees`)
 path_to_haplogrep: "path/to/haplogrep3"
-phylogenetic_tree: "name-of-installed-tree"
+phylogenetic_tree: "phylotree-rcrs@17.2"
 
 
 #------------------------------------------------------------------------------------------------------

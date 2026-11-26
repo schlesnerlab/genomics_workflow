@@ -60,7 +60,8 @@ make_stage2_inputs () {
         touch "$res/variant_calling/CNV/CNV_germline.vcf.gz" \
               "$res/variant_calling/SV/SV_germline.vcf.gz" \
               "$res/variant_calling/MT_analysis/merged.vcf.gz" \
-              "$res/variant_calling/MT_analysis/haplogrep3"
+              "$res/variant_calling/MT_analysis/haplogrep3" \
+              "$res/variant_calling/MT_analysis/haplocheck_contaminated_samples.txt"
     done
 }
 
