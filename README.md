@@ -80,10 +80,7 @@ Rules that run a container expect the image in `container/`, named exactly as be
 | `samtools.sif` | samtools | 1.17 |
 | `vcftools.sif` | VCFtools | 0.1.16 |
 
-For example: `singularity pull container/deepvariant.sif docker://google/deepvariant:1.6.0`,
-`singularity pull container/gatk.sif docker://broadinstitute/gatk:4.4.0.0`,
-`singularity pull container/glnexus.sif docker://ghcr.io/dnanexus-rnd/glnexus:v1.4.1`.
-The other tools are available from [BioContainers](https://biocontainers.pro).
+
 
 ### Other executables
 
