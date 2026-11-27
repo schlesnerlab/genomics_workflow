@@ -25,12 +25,8 @@ printf 'S1\tF1\nS2\tF2\n' > "$data/family_file.tsv"
 
 # --- reference placeholders (only files that are rule inputs need to exist)
 ref="$data/ref"
-mkdir -p "$ref/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta" \
-         "$ref/Homo_sapiens/GATK/GRCh38/Annotation/intervals/genomicsDB_intervallists"
+mkdir -p "$ref/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta"
 touch "$ref/Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta" \
-      "$ref/Homo_sapiens/GATK/GRCh38/Annotation/intervals/wgs_calling_regions.hg38.interval_list" \
-      "$ref/Homo_sapiens/GATK/GRCh38/Annotation/intervals/genomicsDB_intervallists/0.interval_list" \
-      "$ref/Homo_sapiens/GATK/GRCh38/Annotation/intervals/genomicsDB_intervallists/1.interval_list" \
       "$ref/gnomad.genomes.r3.0.1.coverage.summary.tsv.bgz" \
       "$ref/genes.bed" "$ref/hg38.fa.fai"
 
@@ -93,5 +89,17 @@ dryrun str_analysis        -s snakefile_str_analysis --configfile .test/config/c
 dryrun str_genome_wide     -s snakefile_str_analysis --configfile .test/config/config_str.yaml --config only_genes=False
 dryrun mt                  -s snakefile_mt --configfile .test/config/config_mt.yaml
 dryrun mt_haplogroups      -s snakefile_mt .test/data/results/mt_analysis/haplogroup_enrichment.tsv --configfile .test/config/config_mt.yaml
+
+# run_workflow.sh: all modules in one call (the stage 2 inputs exist at this point)
+if [[ -z "${ONLY:-}" || "wrapper" == "$ONLY"* ]]; then
+    echo "### wrapper"
+    if ! CONFIG_DIR=.test/config PROFILE= bash run_workflow.sh -c "$data/samples.txt" -k "$data/samples.txt" \
+            -- --dry-run --quiet rules > "$data/wrapper.log" 2>&1; then
+        cat "$data/wrapper.log"
+        echo "FAILED: wrapper" >&2
+        exit 1
+    fi
+    echo "    snakemake calls: $(grep -c '^### ' "$data/wrapper.log")"
+fi
 
 echo "All dry-runs passed."
