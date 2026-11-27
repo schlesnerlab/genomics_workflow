@@ -102,23 +102,3 @@ NR == FNR {
 }
 ' "$mapping_file" "$input_file" > "$output_file"
 
-
-# Alternative rule kept for reference (not executed): controls identified by
-# an original sample name starting with HG or NA instead of <control_dir>.
-: <<'COMMENT'
-{
-    # For each line in the input file, examine the first column (sample name)
-    key = $1
-    if (key in map) {
-        old = map[key]
-        if (old ~ /^(HG|NA)/) {
-            $6 = 1
-        } else {
-            $6 = 2
-        }
-    } else {
-        $6 = -9
-    }
-    print
-}' "$mapping_file" "$input_file" > "$output_file"
-COMMENT

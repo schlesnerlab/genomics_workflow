@@ -14,7 +14,7 @@ gtf_file_name : gencode.v45.annotation.gtf.gz
 #bcftools_load_cmd : module load bcftools/1.9
 #htslib_load_cmd : module load htslib/1.9
 #perl_load_cmd : module load perl/5.20.2
-#vep_load_cmd : module load vep/108.1
+#vep_load_cmd : module load vep/109
 
 annotation_columns_yaml_file : <REPO_ROOT>/scripts/deeprvat_regenie/config/annotation_colnames_filling_values.yaml
 

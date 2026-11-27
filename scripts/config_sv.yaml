@@ -23,7 +23,7 @@ control_crams: "./results_control/preprocessing/recalibrated/"
 
 # gnomAD v3.0.1 genome coverage summary
 coverage_file: "./references/gnomad.genomes.r3.0.1.coverage.summary.tsv.bgz"
-# gnomAD genomic constraint z-scores per 1 kb window (Chen et al. 2024)
+# gnomAD genomic constraint z-scores per 1 kb window
 constraint_file: "./references/constraint_z_genome_1kb.qc.download.txt.gz"
 
 pLI_threshold: 0.9

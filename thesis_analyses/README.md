@@ -14,7 +14,7 @@ for your own files. No sample data are included in the repository.
 
 | Thesis | Section | Script(s) |
 |---|---|---|
-| Figure 1 | 2.2.3 | `gc_bias_compute.sh`, `../scripts/compute_gc_bias_score.py`, `plot_cnv_counts_vs_gc_bias.py`, `plot_str_motif_counts_vs_gc_bias.py` (STR locus calls: `plot_str_counts_vs_gc_bias.py`) |
+| Figure 1 | 2.2.3 | `gc_bias_compute.sh`, `../scripts/compute_gc_bias_score.py`, `plot_cnv_counts_vs_gc_bias.py`, `plot_str_counts_vs_gc_bias.py`, `plot_str_motif_counts_vs_gc_bias.py` |
 | GC-bias exclusions (Table 4) | 2.2.3 | `flag_gc_biased_samples.py` |
 | Figures 2, 3, 6 | 2.2.1 | PCA: rule `plink2_pca` in `../snakefile_snps`; plots and outliers: `PCA.R` |
 | Figure 2B | 2.2.1 | `PCA_sensitivity.sh`, then `PCA.R` |
@@ -25,7 +25,7 @@ for your own files. No sample data are included in the repository.
 | Figures 10, 12, 14, S1–S3 | 2.3.1 | REGENIE gene-burden tests in `../snakefile_snps`; BH correction and plots: `gene_burden_BH_correction.py` |
 | Tables 9, 11, 13 | 2.3.2 | `../snakefile_cnv_analysis`, `../snakefile_sv_analysis`, followed by manual review |
 | mtDNA depth | 2.3.4 | `MT_depth_chrM.sh` |
-| ROH | 2.3.5 | `ROH_analysis.sh`, `ROH_fam_adjustment.sh`, `ROH_analysis.ipynb` (workflow version: ROH target of `../snakefile_snps`) |
+| ROH | 2.3.5 | `ROH_analysis.sh`, `ROH_fam_adjustment.sh`, `ROH_analysis.ipynb` |
 
 ## Software
 
@@ -34,8 +34,7 @@ for your own files. No sample data are included in the repository.
   statsmodels, matplotlib, seaborn), which also provides deepTools
   `computeGCBias` and `faToTwoBit` for `gc_bias_compute.sh`.
 - `PCA.R` runs in `../scripts/conda_r.yaml` (R 4.3.1, ggplot2, tidyverse).
-- `PCA_sensitivity.sh` needs a PLINK 1.9 binary (the thesis run used v1.90b7.2)
-  and `bcftools`.
+- `PCA_sensitivity.sh` needs a PLINK 1.9 binary and `bcftools`.
 - `count_variants.sh`, `ROH_analysis.sh` and `plot_cnv_counts_vs_gc_bias.py` need
   `bcftools` (declared in `../scripts/conda_snp.yaml`; the plot script also
   accepts `--bcftools`). `gc_bias_compute.sh` needs samtools 1.17 (Singularity
@@ -285,8 +284,8 @@ cohorts).
 
 **Inputs.** REGENIE step-2 gene-burden results (rule `regenie_step2_gene_burden`
 in `snakefile_snps`) for the masks `plof`, `mis_hard`, `mis_soft`, `spl_hard`
-and `spl_soft`. The script expects them under `--regenie_dir` with the file names
-of the thesis runs:
+and `spl_soft`. The script expects them under `--regenie_dir` with these file
+names:
 
 ```
 results_fALS/fALS_gene_<mask>_ALS.regenie
@@ -374,9 +373,8 @@ bash ROH_fam_adjustment.sh path/to/roh/cohort.fam path/to/sample_map.tsv \
 
 Notebook version of the ROH case/control test (workflow: `scripts/ROH_analysis.py`,
 rule `post_analysis_roh`): Fisher's exact test of ROH frequency in cases vs controls
-for every SNP, with BH correction, then merging of SNPs that are more frequent
-in ROH in cases with nominal p < 0.05 into intervals (gap > 100 kb starts a new
-interval).
+for every SNP with BH correction, then merging of the selected SNPs into
+intervals (gap > 100 kb starts a new interval).
 
 **Inputs.** Set in the parameter cell: `roh.hom.summary` and `roh.hom` from the
 workflow's PLINK `--homozyg` run (rule `roh_analysis`, folder `out_dir_roh`), a

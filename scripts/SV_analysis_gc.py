@@ -1,8 +1,7 @@
 # Analysis of SVs
 
-#This is only the analysis of SVs, which do intersect between cases AND controls.
-#Statistical analysis can only be one step here. Through the intersection, SV's do not have to completly match --> an other annotation / filtering approach might be appropriate.
-#A separate bed file is created for SVs, which are ONLY present in cases (those might be reversed to a vcf file and annotated).
+# Case/control test of SVs observed in both cases and controls. SVs observed only in cases are
+# analysed by SV_analysis_gc_only_cases_*.py.
 
 import gzip
 import pandas as pd
@@ -139,7 +138,7 @@ def perform_statistical_testing(df, case_cols, control_cols, fam_lookup):
         # drop NaNs
         series_case = pd.Series(collapsed).dropna().astype(float)
 
-        # 3) controls as before
+        # 3) controls
         series_control = pd.to_numeric(row[control_cols], errors='coerce').dropna().astype(float)
 
         # 4) test (if both sides have at least one value)
@@ -253,7 +252,7 @@ for i, item in enumerate(header_names):
 df = pd.read_csv(sv_file, comment='#', sep='\t', header=None, names=header_names)
 
 # Define a function to adjust the entries according to the specified rules
-# Rule 1: 0/0 = 0; 0/1 = 1; 1/1 = 2; 0/2 o.Ä. = 1 ; 1/2 o.Ä. = 2
+# Rule 1: 0/0 = 0; 0/1 = 1; 1/1 = 2; 0/2 and similar = 1; 1/2 and similar = 2
 def adjust_entry(entry):
     # Extract the part before the first ':'
     genotype = entry.split(':')[0].split('/')
@@ -313,7 +312,6 @@ rows_to_drop = negative_one_percentage > 0.10
 # Step 6: Drop these rows from 'df'
 df_cleaned = df[~rows_to_drop].reset_index(drop=True)
 
-# Optionally, update 'df' to 'df_cleaned'
 df = df_cleaned
 
 
@@ -342,7 +340,7 @@ grouping_columns = df.columns.difference(['gene', 'lof.oe', 'lof.pLI', 'lof.z'])
 
 # Set up aggregation dictionary with specific instructions for each column
 agg_dict = {
-    'gene': custom_agg_gene,  # Assuming custom_agg_gene is defined elsewhere to handle 'gene' column
+    'gene': custom_agg_gene,
     'lof.oe': lambda x: custom_agg_lof(x, high=False),  # Looking for the lowest value
     'lof.pLI': lambda x: custom_agg_lof(x, high=True),  # Looking for the highest value
     'lof.z': lambda x: custom_agg_lof(x, high=True)  # Looking for the highest value
@@ -431,7 +429,7 @@ coverage_df = coverage_df.astype({'chr': str, 'start': int, 'end': int, 'mean': 
 autosomes = [f'chr{i}' for i in range(1, 23)]
 coverage_df = coverage_df[coverage_df['chr'].isin(autosomes)]
 # Calculate the average coverage for normalization
-avg_mean = coverage_df['mean'].mean() # this was calculated once and then not executed again
+avg_mean = coverage_df['mean'].mean()
 
 
 
@@ -469,8 +467,8 @@ del zscore_df
 
 
 
-# Filter for positions, which are more drastically affected in cases than controls. A check of the other variants in gnomAD has shown, that those are very common deletions.
-# (this makes sense because of the GT transformation performed beforehand. Int number tells, how many alleles are affected)
+# Keep sites with a higher mean genotype in cases than in controls (genotypes are coded as the number
+# of affected alleles)
 df = df[df['mean_cases']>df['mean_control']]
 
 # Sort
@@ -479,5 +477,3 @@ df = df.sort_values(by=['p_values_adjusted'], ascending=True)
 # chrX results are additionally written to a separate file
 df[df['#CHROM']=='chrX'][['cPOS','max_cases','max_control','min_cases','min_control','mean_cases','mean_control','p_values','p_values_adjusted']].to_csv(f'{folder}/svs_significant_chrX_gc.txt', sep='\t', index=False)
 df[['cPOS','gene','gnomAD_CN','n_non_reference','ID','p_values','p_values_adjusted','max_cases','max_control','min_cases','min_control','mean_cases','mean_control','z_score_constraint','lof.oe','lof.pLI','lof.z']+ samples_cases].to_csv(f'{folder}/svs_significant_gc.txt', sep='\t', index=False)
-
-# Write temp file for df out to get an overview of positions

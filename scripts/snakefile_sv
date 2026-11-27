@@ -267,7 +267,7 @@ rule merge_genotyped_SV:
         """
 
 
-# Transform bcf file to vcf.gz, because VEP throws error
+# Convert the bcf file to vcf.gz
 rule SV_bcf_to_vcf:
     input:
         os.path.join(result_dir,"variant_calling/SV/SV_merged.bcf"),

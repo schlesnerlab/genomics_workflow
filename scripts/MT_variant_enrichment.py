@@ -17,13 +17,13 @@ MISS_DROP = 0.90       # drop SNPs with >90 % missing values
 
 # ----- helper functions -----------------------------------------------------
 def adjust_entry(entry: str) -> float:
-    """Convert FORMAT field to alt-allele fraction; MISS_CODE if missing."""
+    """Convert FORMAT field to alt-allele fraction (MISS_CODE if the field is absent)."""
     fields = entry.split(':')
     if len(fields) < 2:
         return MISS_CODE
     ad = fields[1].split(',')          # ‘allelic depth’ list
-    if ad[0] == '.':                   # totally missing
-        return float(0) # this is important, than it does not mean missing GT, but just missing variant
+    if ad[0] == '.':                   # no allelic depth
+        return float(0)
     ref = float(ad[0])
     alt = sum(float(x) for x in ad[1:])
     denom = ref + alt
