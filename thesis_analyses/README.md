@@ -17,9 +17,6 @@ for your own files.
   `../scripts/compute_gc_bias_score.py` run in the environment defined by
   `../scripts/conda_plotting.yaml` (pandas, numpy, scipy, statsmodels,
   matplotlib, seaborn).
-- `genomic_inflation_qq.py` uses the same environment, including `tabulate`
-  (needed by `pandas.DataFrame.to_markdown` for `report.md`). It also calls
-  `awk` and `wc`.
 - `plot_cnv_counts_vs_gc_bias.py` needs a `bcftools` executable (on `PATH` or
   given with `--bcftools`); `bcftools` is declared in `../scripts/conda_snp.yaml`.
 - `ROH_analysis.ipynb` needs pandas, numpy, statsmodels and `fisher`, all
@@ -82,31 +79,6 @@ python gene_burden_BH_correction.py \
 `tables/all_cohorts_gene_burden_BH.tsv` (P, `q_within_mask`, `q_within_cohort`
 for every test), and `figures/manhatten_<cohort>_<mask>.png`.
 
-## genomic_inflation_qq.py
-
-Computes the genomic-control inflation factor (lambda_GC = median(CHISQ) /
-0.4549) and draws a QQ plot with a 95% null band for the single-variant test and
-each of the five gene-burden masks in each cohort (18 tests).
-
-**Inputs.** REGENIE step-2 results under `--regenie_dir`, in the same layout as
-for `gene_burden_BH_correction.py`, plus the single-variant files
-`results_fALS/fALS_ALS.regenie`, `results_FTD/FTD_FTD.regenie` and
-`results/egypt_sALS_ALS.regenie` (rule `regenie_step2`; workflow file name
-`<out_dir>/snp_<phenotype>.regenie`). Single-variant files are read by column
-position (CHISQ = column 11, LOG10P = column 12, i.e. REGENIE output from PLINK
-`--bed` input without an INFO column). The case/control counts shown in the plot
-titles are fixed in the script.
-
-```bash
-python genomic_inflation_qq.py \
-  --regenie_dir path/to/regenie \
-  --out_dir path/to/genomic_inflation
-```
-
-**Outputs** (in `--out_dir`): `tables/lambda_summary.tsv`,
-`tables/lambda_by_af_threshold.tsv`, `figures/qq_<cohort>_<test>.png` and
-`report.md`. The tables and plots in `report.md` are generated from the data;
-its interpretation sections are fixed text written for the thesis cohorts.
 
 ## plot_cnv_counts_vs_gc_bias.py
 
