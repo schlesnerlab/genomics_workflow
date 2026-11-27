@@ -96,7 +96,8 @@ def main():
     excluded_samples = set()
     if args.samples_to_exclude:
         with open(args.samples_to_exclude) as fh:
-            excluded_samples = {line.strip() for line in fh if line.strip()}
+            # sample names are compared without the "_<suffix>" of VCF sample names (see read_header)
+            excluded_samples = {line.strip().split('_')[0] for line in fh if line.strip()}
 
     # --- family map ---------------------------------------------------------
     fam_df = pd.read_csv(args.family_file, sep='\t',

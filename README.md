@@ -59,7 +59,7 @@ flowchart LR
 | `snakefile_cnv_analysis` | `scripts/config_cnv.yaml` | CNV case-only analysis (strata A1–A4) and optional case/control test |
 | `snakefile_sv_analysis` | `scripts/config_sv.yaml` | Same for SVs |
 | `snakefile_str_analysis` | `scripts/config_str.yaml` | ExpansionHunter genotypes (allele-length tests) and ExpansionHunter Denovo outlier and case/control analyses (locus and motif level) |
-| `snakefile_mt` | `scripts/config_mt.yaml` | mtDNA variant enrichment; haplogroup enrichment as an additional target |
+| `snakefile_mt` | `scripts/config_mt.yaml` | mtDNA variant and haplogroup enrichment |
 
 Alignment is not part of the workflow: the input is the output of
 [nf-core/sarek](https://nf-co.re/sarek) (version 3.2.3 in the thesis), run separately for cases and controls.
@@ -267,7 +267,7 @@ Add `-n` for a dry run. Additional targets:
 | `sv/` | Same files for SVs |
 | `str/str_out_{min,max,p}.tsv`, `str/only_cases.tsv` | ExpansionHunter allele-length tests |
 | `str_denovo/{outliers,case_control}{,_motif}.tsv` | ExpansionHunter Denovo results, annotated |
-| `mt_analysis/variant_enrichment.tsv` | mtDNA variant enrichment; excluded samples in `mt_excluded_samples.txt` |
+| `mt_analysis/variant_enrichment.tsv`, `mt_analysis/haplogroup_enrichment.tsv` | mtDNA variant and haplogroup enrichment; excluded samples (exclusion list plus haplocheck) in `mt_excluded_samples.txt` |
 
 ## Testing
 
@@ -308,9 +308,6 @@ outputs; see [`thesis_analyses/README.md`](thesis_analyses/README.md).
 
 - GRCh38 and WGS only. Comments in `scripts/snakefile_cnv` and `scripts/snakefile_snp_indel` list
   what to change for exome data.
-- The haplogroup enrichment target of `snakefile_mt` (`haplogroup_output`) is not part of the
-  default targets: `scripts/MT_haplogroup_enrichment.py` reads its input as comma-separated,
-  while HaploGrep 3 writes tab-separated files.
 
 ## License and citation
 

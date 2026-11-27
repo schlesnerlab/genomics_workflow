@@ -9,12 +9,22 @@ parser.add_argument('--cases', type=str, help='Haplogrep3 results for cases')
 parser.add_argument('--controls', type=str, help='Haplogrep3 results for controls')
 parser.add_argument('--family_file', type=str, help='Family file with SampleID and FamilyID')
 parser.add_argument('--output', type=str, help='Output file for results')
+parser.add_argument('--samples_to_exclude', type=str, default=None,
+                    help='Optional text file with one sample ID per line; these samples are removed '
+                         'from cases and controls before testing')
 
 args = parser.parse_args()
 
-# --- load your real data ---
-cases    = pd.read_csv(args.cases)       # must have ['SampleID','Haplogroup',…]
-controls = pd.read_csv(args.controls)
+# --- load haplogrep3 classify output (tab-separated, quoted fields: SampleID, Haplogroup, ...) ---
+cases    = pd.read_csv(args.cases, sep='\t')
+controls = pd.read_csv(args.controls, sep='\t')
+
+# Sample names in haplogrep3 output are VCF sample names ("<id>_<id>"); compare on the part before "_"
+if args.samples_to_exclude:
+    with open(args.samples_to_exclude) as fh:
+        excluded = {line.strip().split('_')[0] for line in fh if line.strip()}
+    cases    = cases[~cases['SampleID'].astype(str).str.split('_').str[0].isin(excluded)]
+    controls = controls[~controls['SampleID'].astype(str).str.split('_').str[0].isin(excluded)]
 family   = pd.read_csv(args.family_file, sep='\t',
                        names=['SampleID','FamilyID'], header=None)
 
@@ -27,8 +37,7 @@ for _, row in family.iterrows():
 
 def annotate_families(df):
     df = df.copy()
-    df['FamilyID'] = df['SampleID'].map(fam_lookup)
-    df['FamilyID'].fillna(df['SampleID'], inplace=True)
+    df['FamilyID'] = df['SampleID'].map(fam_lookup).astype(object).fillna(df['SampleID'])
     return df
 
 cases_df = annotate_families(cases)

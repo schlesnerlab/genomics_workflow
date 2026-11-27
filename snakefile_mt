@@ -1,7 +1,7 @@
 # Mitochondrial case/control analysis, using the merged mtDNA VCFs and haplogrep3 results of
 # snakefile_main for both cohorts:
-#   - per-variant enrichment of mtDNA SNVs (Fisher test with BH correction; default target)
-#   - haplogroup enrichment (additional target: config["haplogroup_output"])
+#   - per-variant enrichment of mtDNA SNVs (Fisher test with BH correction)
+#   - haplogroup enrichment (Fisher test with BH correction)
 import os
 
 # Define config file
@@ -10,19 +10,38 @@ configfile: "./scripts/config_mt.yaml"
 script_sif = "./scripts"
 
 
+# Samples left out of both analyses: samples_to_exclude plus the samples flagged by haplocheck
+# (> 3 % contamination) in either cohort
+excluded_samples = os.path.join(os.path.dirname(config["variants_output"]), "mt_excluded_samples.txt")
+
+
 rule all:
     input:
         config["variants_output"],
-        #config["haplogroup_output"]
+        config["haplogroup_output"],
 
 
-localrules: mt_variant_analysis, mt_haplogroup_analysis
+localrules: mt_excluded_samples, mt_variant_analysis, mt_haplogroup_analysis
+
+
+rule mt_excluded_samples:
+    input:
+        samples_to_exclude = config["samples_to_exclude"],
+        contaminated_case = config["haplocheck_case"],
+        contaminated_control = config["haplocheck_control"],
+    output:
+        excluded_samples
+    shell:
+        """
+        cat {input.samples_to_exclude} {input.contaminated_case} {input.contaminated_control} | sort -u > {output}
+        """
 
 
 rule mt_haplogroup_analysis:
     input:
         cases = config["haplogrep_case"],
         controls = config["haplogrep_control"],
+        excluded = excluded_samples,
     output:
         config["haplogroup_output"]
     threads: lambda wildcards, attempt: ( 1 * attempt ),
@@ -35,32 +54,26 @@ rule mt_haplogroup_analysis:
         os.path.join(script_sif,"conda_mt.yaml")
     shell:
         """
-        python ./scripts/MT_haplogroup_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --output {output}
+        python ./scripts/MT_haplogroup_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --samples_to_exclude {input.excluded} --output {output}
         """
 
 
-# Samples listed in samples_to_exclude and samples flagged by haplocheck (> 3 % contamination) in either
-# cohort are excluded; the combined list is written next to the result.
 rule mt_variant_analysis:
     input:
         cases = config["variants_case"],
         controls = config["variants_control"],
-        contaminated_case = config["haplocheck_case"],
-        contaminated_control = config["haplocheck_control"],
+        excluded = excluded_samples,
     output:
-        result = config["variants_output"],
-        excluded = os.path.join(os.path.dirname(config["variants_output"]), "mt_excluded_samples.txt"),
+        config["variants_output"]
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 2000 * attempt ),
         runtime = lambda wildcards, attempt: ( 60 * attempt ),
     params:
         family_ids = config["family_file_cases"],
-        samples_to_exclude = config["samples_to_exclude"],
     conda:
         os.path.join(script_sif,"conda_mt.yaml")
     shell:
         """
-        cat {params.samples_to_exclude} {input.contaminated_case} {input.contaminated_control} | sort -u > {output.excluded}
-        python ./scripts/MT_variant_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --samples_to_exclude {output.excluded} --output {output.result}
+        python ./scripts/MT_variant_enrichment.py --cases {input.cases} --controls {input.controls} --family_file {params.family_ids} --samples_to_exclude {input.excluded} --output {output}
         """
