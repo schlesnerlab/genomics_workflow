@@ -214,14 +214,6 @@ snakemake -s snakefile_str_analysis --profile $PROFILE $BIND
 snakemake -s snakefile_mt           --profile $PROFILE $BIND
 ```
 
-Add `-n` for a dry run. Additional targets:
-
-| Target | Command |
-|---|---|
-| Runs of homozygosity | `snakemake -s snakefile_snps results/roh/roh_results.tsv …` |
-| CNV/SV case/control test (Mann–Whitney U) | `snakemake -s snakefile_cnv_analysis case_control …` (same for SV) |
-| Regional analysis (subset of the genome) | `regional_analysis: "yes"` in `config_main.yaml`, with a BED file or a gene list |
-
 ## Outputs
 
 **Stage 1**, per cohort in `results_<cohort>/`:
