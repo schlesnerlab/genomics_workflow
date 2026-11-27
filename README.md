@@ -222,7 +222,6 @@ snakemake -s snakefile_mt           --profile $PROFILE $BIND
 |---|---|
 | `variant_calling/SNP/deepvariant/<sample>.deepvariant.g.vcf.gz` | Per-sample gVCFs (input of `snakefile_snps`) |
 | `variant_calling/SNP/deepvariant/cohort.SNP_QC_norm.vcf.gz` | Cohort SNVs/indels, normalised and QC-filtered |
-| `variant_calling/SNP/haplotypecaller/genotype_gvcf/` | GATK HaplotypeCaller calls (VQSR) |
 | `variant_calling/CNV/CNV_germline.vcf.gz` | CNVs called by both GATK gCNV and Delly |
 | `variant_calling/SV/SV_germline.vcf.gz` | SVs called by both GRIDSS (QUAL > 500) and Delly |
 | `variant_calling/merged_STR.vcf.gz`, `variant_calling/STR/denovo/` | ExpansionHunter genotypes; ExpansionHunter Denovo profiles |
@@ -255,7 +254,7 @@ bash .test/run_dryrun.sh
 
 dry-runs every entry point, including the additional targets, against empty placeholder files
 created in `.test/data/`. This checks that all Snakefiles parse and that every rule graph
-resolves; no tool is run. It runs in GitHub Actions on every push.
+resolves; no tool is run. 
 
 ## Repository layout
 
