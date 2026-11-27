@@ -45,7 +45,7 @@ python ../scripts/compute_gc_bias_score.py \
 
 The output is a TSV with a header line and the columns `list1` (sample ID) and
 `list2` (score = fraction of GC bins in the 20-70% GC range with
-|log2(observed/expected)| > 0.5). No cut-off is applied. The list of GC-critical
+|log2(observed/expected)| > 0.5). The list of GC-critical
 samples (`--gc-critical-samples` below, and `samples_to_exclude` in the workflow
 configs) is a separate file with one sample ID per line.
 
