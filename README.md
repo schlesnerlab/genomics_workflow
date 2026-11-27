@@ -8,7 +8,7 @@ Snakemake workflow for comparing germline variants between a **case cohort and a
 of whole-genome sequencing (WGS) data, aimed at rare-disease cohorts. Starting from aligned reads,
 it calls
 
-- single-nucleotide variants and short indels (DeepVariant + GLnexus, and GATK HaplotypeCaller),
+- single-nucleotide variants and short indels (DeepVariant + GLnexus),
 - copy-number variants (GATK gCNV ∩ Delly),
 - structural variants (GRIDSS ∩ Delly),
 - short tandem repeats (ExpansionHunter at catalogue loci, ExpansionHunter Denovo genome-wide),
