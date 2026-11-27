@@ -16,3 +16,4 @@ dependencies:
   - pytorch=2.3.1
   - bcftools=1.17
   - fisher=0.1.14        # not listed in Table S1; version of the thesis analysis environment
+  - pyarrow=16.1.0       # parquet input of anno_set_file.py; not listed in Table S1, version of the thesis analysis environment
