@@ -59,7 +59,6 @@ Alignment is not part of the workflow: the input is the output of
 - Linux with SLURM (a Snakemake SLURM profile is included) and Singularity/Apptainer (1.3.6)
 - Conda/Miniconda (23.3.1) and Snakemake 7.32.4 with Python 3.10, e.g.
   `mamba create -n snakemake -c conda-forge -c bioconda python=3.10 snakemake=7.32.4 pulp=2.7.0`
-  (Snakemake 7.32 does not work with pulp ≥ 2.8)
 - Python 3 on the host (`scripts/change_gridss_columns.py` runs without a container)
 
 ### Singularity images
