@@ -70,21 +70,21 @@ def run_script_and_get_integers(script_path, *args):
         return None  # handle cases where the script returns no output
     
 def fisher_exact_test(cases_alt_allele, cases_all_allele,
-                      gnomAD_alt_allele, gnomAD_total_allele):
+                      controls_alt_allele, controls_all_allele):
     """
-    Fisher’s exact test comparing alternate‑allele counts
-    in your cohort (“cases”) versus gnomAD.
+    Fisher’s exact test comparing the number of alleles flagged as coverage
+    gain (or loss) in cases versus controls.
 
     Parameters
     ----------
     cases_alt_allele : int
-        Alternate‑allele count in cases.
+        Number of flagged alleles in cases.
     cases_all_allele : int
-        Total allele count (alt + ref) in cases.
-    gnomAD_alt_allele : int
-        Alternate‑allele count in gnomAD.
-    gnomAD_total_allele : int
-        Total allele count (alt + ref) in gnomAD.
+        Total allele count in cases.
+    controls_alt_allele : int
+        Number of flagged alleles in controls.
+    controls_all_allele : int
+        Total allele count in controls.
 
     Returns
     -------
@@ -92,13 +92,13 @@ def fisher_exact_test(cases_alt_allele, cases_all_allele,
         Two‑sided p‑value from Fisher’s exact test.
     """
 
-    # derive reference‑allele counts
-    cases_ref_allele  = cases_all_allele  - cases_alt_allele
-    gnomAD_ref_allele = gnomAD_total_allele - gnomAD_alt_allele
+    # derive counts of non-flagged alleles
+    cases_ref_allele    = cases_all_allele    - cases_alt_allele
+    controls_ref_allele = controls_all_allele - controls_alt_allele
 
-    # 2×2 contingency table:        alt   ref
-    table = [[cases_alt_allele,   cases_ref_allele],
-             [gnomAD_alt_allele,  gnomAD_ref_allele]]
+    # 2×2 contingency table:          flagged             not flagged
+    table = [[cases_alt_allele,    cases_ref_allele],
+             [controls_alt_allele, controls_ref_allele]]
 
     _, p_value = fisher_exact(table, alternative="two-sided")
     return p_value
