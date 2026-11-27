@@ -13,7 +13,7 @@ import csv
 
 parser = argparse.ArgumentParser(description='Preprocess SV file for further analysis')
 parser.add_argument('--folder', type=str, help='Folder where the SV file is located')
-parser.add_argument('--pLI_treshold', type=float, help='Threshold for pLI values')
+parser.add_argument('--pLI_threshold', type=float, help='Threshold for pLI values')
 parser.add_argument('--lof_z_score_threshold', type=float, help='Threshold for lof_z_score values')
 parser.add_argument('--constraint_z_score_threshold', type=float, help='Threshold for constraint_z_score values')
 parser.add_argument('--n_non_reference_min', type=int, help='Minimum number of non-reference samples')
@@ -34,7 +34,7 @@ parser.add_argument('--constraint_file', type=str, help='Constraint file for the
 args = parser.parse_args()
 folder = args.folder
 
-pLI_treshold = args.pLI_treshold
+pLI_threshold = args.pLI_threshold
 lof_z_score_threshold = args.lof_z_score_threshold
 constraint_z_score_threshold = args.constraint_z_score_threshold
 n_non_reference_min = args.n_non_reference_min
@@ -300,8 +300,7 @@ df = df.groupby(grouping_columns).agg(agg_dict).reset_index()
 df['gene'] = df['gene'].apply(lambda x: [] if x == ['.'] else x)
 
 
-# Extract chrY as special column. Drop from original df
-df_y = df[df['#CHROM']=='chrY']
+# chrY is not analysed
 df = df[df['#CHROM']!='chrY']
 
 
@@ -334,28 +333,6 @@ df = df.drop(indices_to_remove)
 # This is why those positions will be disregarded.
 
 
-# Drop all rows without variability (all samples have the same GT or missing GT)
-# Initialize list to collect indices of rows meeting the criteria
-indices_to_drop = []
-valid_cols_cases = [col for col in samples_cases if col in df_y.columns]
-
-# Iterate over each row in the DataFrame by index and row
-for index, row in df_y.iterrows():
-    # Extract values from the subset of columns for the current row
-    subset_values = row[valid_cols_cases]
-    
-    # Check for unique values in the subset
-    unique_values = subset_values.dropna().unique()
-    
-    # Check if there's missing values and one unique GT
-    if len(unique_values) == 2 and -1 in unique_values:
-        indices_to_drop.append(index)
-    elif len(unique_values) == 1:
-        indices_to_drop.append(index)
-
-# Drop the selected rows and rows with no variability and a CN of 1.0 for all samples
-indices_to_remove = list(set(indices_to_drop))
-df_y = df_y.drop(indices_to_remove)
 
 
 
@@ -371,15 +348,6 @@ sorted_columns = columns_in_list + columns_not_in_list
 # Reorder the DataFrame columns
 df = df[sorted_columns]
 
-# Separate columns into those that are in the order_list and those that are not
-columns_in_list = [col for col in header_names if col in df_y.columns]
-columns_not_in_list = [col for col in df_y.columns if col not in header_names]
-
-# Combine the lists, with columns not in order_list at the end
-sorted_columns = columns_in_list + columns_not_in_list
-
-# Reorder the DataFrame columns
-df_y = df_y[sorted_columns]
 
 
 
@@ -390,17 +358,10 @@ df['min_cases'] = df[samples_cases].min(axis=1)
 df['n_non_reference'] = df[samples_cases].apply(lambda x: ((x != 0) & (x != -1)).sum(), axis=1)
 
 
-valid_cols_cases = [col for col in samples_cases if col in df_y.columns]
-
-df_y['max_cases'] = df_y[valid_cols_cases].max(axis=1)
-df_y['mean_cases'] = df_y[valid_cols_cases].apply(lambda row: row[row != -1].mean(), axis=1)
-df_y['min_cases'] = df_y[valid_cols_cases].min(axis=1)
-df_y['n_non_reference'] = df_y[valid_cols_cases].apply(lambda x: ((x != 0) & (x != -1)).sum(), axis=1)
 
 
 df['cPOS'] = df['#CHROM'] + '-' +  df['POS'].astype(str) + '-' + df['END'].astype(str)
 
-df_y['cPOS'] = df_y['#CHROM'] + '-' +  df_y['POS'].astype(str) + '-' + df_y['END'].astype(str)
 
 # Bring df back in right order
 df = df.sort_values(by=['#CHROM','POS','END'])
@@ -408,11 +369,11 @@ df = df.sort_values(by=['#CHROM','POS','END'])
 
 
 # ### Get gnomAD_coverage --> approximation, if regions are well covered or not
-# not available for chrX and chrY!!
+# not available for chrX
 # Alter dtypes of columns POS and END
 df = df.astype({'POS': int, 'END': 'int'})
 
-# Annotate every row with the normalized mean COVERAGE (this are not CN calls!!!!!) --> If there are major deviations between this and the case samples, this presents further evidence for a potentially harmful variant
+# Annotate every row with the normalised mean gnomAD coverage (not a CN call); large deviations from the case samples add evidence for a potentially harmful variant
 coverage_df = pd.read_csv(args.coverage_file, sep='\t', header=None, names=['chr','start','end','mean'], compression='gzip', skiprows=1)
 
 coverage_df = coverage_df.astype({'chr': str, 'start': int, 'end': int, 'mean': int})
@@ -436,11 +397,11 @@ del coverage_pyranges
 
 
 # ### Get gnomAD_constraint z-score --> measure for how conserved regions are
-# not available for genes on chrX and chrY!!
+# not available for genes on chrX
 # Alter dtypes of columns POS and END
 df = df.astype({'POS': int, 'END': 'int'})
 
-# Annotate every row with the normalized mean COVERAGE (this are not CN calls!!!!!) --> If there are major deviations between this and the case samples, this presents further evidence for a potentially harmful variant
+# Annotate every row with the normalised mean gnomAD coverage (not a CN call); large deviations from the case samples add evidence for a potentially harmful variant
 zscore_df = pd.read_csv(args.constraint_file, sep='\t', compression='gzip')
 zscore_df = zscore_df[['chrom','start','end','z']]
 
@@ -459,5 +420,4 @@ del zscore_df
 
 
 
-df_y.to_csv(f'{folder}/save_intermediate_results_df_y.tsv', sep='\t', index=False, header=True)
 df.to_csv(f'{folder}/save_intermediate_results_df.tsv', sep='\t', index=False, header=True)

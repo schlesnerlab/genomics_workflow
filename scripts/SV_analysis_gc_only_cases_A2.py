@@ -7,15 +7,15 @@ from scipy.stats import fisher_exact
 import subprocess
 import glob
 import os
+import csv
 from statsmodels.stats.multitest import multipletests
 from collections import defaultdict
 
 
 
-
 parser = argparse.ArgumentParser(description='Preprocess CNV file for further analysis')
 parser.add_argument('--folder', type=str, help='Folder where the CNV file is located')
-parser.add_argument('--pLI_treshold', type=float, help='Threshold for pLI values')
+parser.add_argument('--pLI_threshold', type=float, help='Threshold for pLI values')
 parser.add_argument('--lof_z_score_threshold', type=float, help='Threshold for lof_z_score values')
 parser.add_argument('--constraint_z_score_threshold', type=float, help='Threshold for constraint_z_score values')
 parser.add_argument('--n_non_reference_min', type=int, help='Minimum number of non-reference samples')
@@ -36,10 +36,11 @@ parser.add_argument('--p_threshold', type=str, help='Threshold for accepting p-v
 parser.add_argument('--family_file_cases', type=str, help='Family file for cases')
 
 
+
 args = parser.parse_args()
 folder = args.folder
 
-pLI_treshold = args.pLI_treshold
+pLI_threshold = args.pLI_threshold
 lof_z_score_threshold = args.lof_z_score_threshold
 constraint_z_score_threshold = args.constraint_z_score_threshold
 n_non_reference_min = args.n_non_reference_min
@@ -55,9 +56,6 @@ root_dirs = [Path(args.case_calls),Path(args.control_calls)]
 # Path to the shell script
 script_path = './scripts/get_coverage_for_position.sh'
 cram_directories = [args.case_crams, args.control_crams]
-
-
-
 
 
 
@@ -346,15 +344,9 @@ def adjust_bh_two_cols(
 
 
 
-
-
-
-
-
-
 # READ IN
 df = pd.read_csv(f'{folder}/save_intermediate_results_df.tsv', sep='\t')
-df_y = pd.read_csv(f'{folder}/save_intermediate_results_df_y.tsv', sep='\t')
+
 
 
 
@@ -380,28 +372,24 @@ with open(args.samples_to_exclude, 'r') as file:
     critical_samples = [line.strip() for line in file]
 
 columns_to_drop = [col for col in critical_samples if col in df.columns]
-columns_to_drop_y = [col for col in critical_samples if col in df_y.columns]
 
 # get genes to list of strings
 df['gene'] = df['gene'].apply(lambda x: x.replace('[','').replace(']','').replace(' ','').replace('\'','').split(','))
-df_y['gene'] = df_y['gene'].apply(lambda x: x.replace('[','').replace(']','').replace(' ','').replace('\'','').split(','))
 
 # Drop these columns from df_case
 df.drop(columns=columns_to_drop, inplace=True)
-df_y.drop(columns=columns_to_drop_y, inplace=True)
 
 # Reduce samples_cases by the dropped columns
 samples_cases = [item for item in samples_cases if item not in columns_to_drop]
 
 
 X = df[df['#CHROM']=='chrX']
-Y = df_y[df_y['#CHROM']=='chrY']
 try:
-    # Drop gnomAD_CN column from X and Y; mean coverage was calculated for autosomes
+    # Drop gnomAD_CN column from X; mean coverage was calculated for autosomes
     X.drop(columns=['gnomAD_CN'], inplace=True)
-    Y.drop(columns=['gnomAD_CN'], inplace=True)
 except:
     pass
+
 
 
 # Get True values, if gene list is empty!
@@ -416,20 +404,18 @@ def is_list_only_empty_strings(lst):
             return False
     return True
 
-# On X and Y, only variants with gene intersection are looked at
+
+# On chrX, only variants with gene intersection are looked at
 X = X[~X['gene'].apply(is_list_only_empty_strings)]
-Y = Y[~Y['gene'].apply(is_list_only_empty_strings)]
 
 
-def get_affected_samples(row, columns_to_select):
-    selected_columns = row.loc[columns_to_select][(row[columns_to_select] != 0) & (row[columns_to_select] != -1)]
-    return selected_columns.index.to_list()
 
 
 
 fam_df = pd.read_csv(args.family_file_cases, sep='\t',
                      names=['SampleID','FamilyID'], header=None)
 fam_lookup = dict(zip(fam_df['SampleID'], fam_df['FamilyID']))
+
 
 
 ### Analysis 2: Analysis of positions on chrX intersecting a gene 
@@ -469,31 +455,29 @@ for root_dir in root_dirs:
             genders[file1_content] = gender
 
 
+
 #Normalize all CNVs (divide by reference copy number --> ratio of observed/expected)
 
 # Select columns
 cols_to_transform = [item for item in samples_cases if item in X.columns]
-# For rows not containing 'chrX' or 'chrY' in the first column, divide by 2
+# Gene constraint metrics are not available for chrX
 X = X.drop(columns=['lof.oe','lof.pLI','lof.z','z_score_constraint'])
 
-# For rows with 'chrX' or 'chrY', apply gender-based rules
-for col in cols_to_transform:
-    # delete cols from chry df if female
-    if genders.get(col) == 'female':
-        try:
-            Y.drop(columns=col, inplace=True)
-        except:
-            pass
-
-X = X[(X['FILTER'] == 'PASS') & (X['n_non_reference']>=args.n_non_reference_min)]
 
 X['p_value_cov_increased'], X['p_value_cov_decreased'], X['cov_results_cases'], X['cov_results_control'], X['deviating_cases'], X['deviating_controls'] = zip(*X.apply(calculate_coverage_deviations, axis=1))
 X = adjust_bh_two_cols(X)
 
 samples_cases_1 = [item for item in samples_cases if item in X.columns]
 
-df_filtered = X[(((X['FILTER'] == 'PASS')) & (X['n_non_reference']>=args.n_non_reference_min)) &
-                ((X['p_value_cov_increased_bh_adj']<args.p_threshold)|(X['p_value_cov_decreased_bh_adj']<args.p_threshold))]
+condition1 = (X['FILTER'] == 'PASS') & (X['n_non_reference'] >= n_non_reference_min)
+
+condition3 = (
+    ((X['p_value_cov_increased_bh_adj'] < args.p_threshold) & ((~X['ID'].str.contains('DEL')) | (X['p_value_cov_decreased_bh_adj'] < args.p_threshold))) |
+    ((X['p_value_cov_decreased_bh_adj'] < args.p_threshold) & ((~X['ID'].str.contains('INS')) | (X['p_value_cov_increased_bh_adj'] < args.p_threshold)))
+)
+
+df_filtered = X[condition1 & condition3]
+
 
 
 df_filtered['affected_samples'] = df_filtered.apply(lambda row: get_affected_samples(row, samples_cases_1), axis=1)
@@ -503,7 +487,3 @@ df_filtered.to_csv(f'{folder}/results_only_cases_A2_chrX_gene.tsv', sep='\t', in
 
 
 
-### Analysis 3: chrY
-# Filter for minimum number of affected samples and a gene intersection
-df_filtered = Y[(X['FILTER'] == 'PASS') & (X['n_non_reference']>=args.n_non_reference_min)]
-Y.to_csv(f'{folder}/results_only_cases_A3_chrY_gene.tsv', sep='\t', index=False)

@@ -15,7 +15,7 @@ from collections import defaultdict
 
 parser = argparse.ArgumentParser(description='Preprocess CNV file for further analysis')
 parser.add_argument('--folder', type=str, help='Folder where the CNV file is located')
-parser.add_argument('--pLI_treshold', type=float, help='Threshold for pLI values')
+parser.add_argument('--pLI_threshold', type=float, help='Threshold for pLI values')
 parser.add_argument('--lof_z_score_threshold', type=float, help='Threshold for lof_z_score values')
 parser.add_argument('--constraint_z_score_threshold', type=float, help='Threshold for constraint_z_score values')
 parser.add_argument('--n_non_reference_min', type=int, help='Minimum number of non-reference samples')
@@ -39,7 +39,7 @@ parser.add_argument('--family_file_cases', type=str, help='Family file for cases
 args = parser.parse_args()
 folder = args.folder
 
-pLI_treshold = args.pLI_treshold
+pLI_threshold = args.pLI_threshold
 lof_z_score_threshold = args.lof_z_score_threshold
 constraint_z_score_threshold = args.constraint_z_score_threshold
 n_non_reference_min = args.n_non_reference_min
@@ -355,7 +355,6 @@ def adjust_bh_two_cols(
 
 # READ IN
 df = pd.read_csv(f'{folder}/save_intermediate_results_df.tsv', sep='\t')
-df_y = pd.read_csv(f'{folder}/save_intermediate_results_df_y.tsv', sep='\t')
 
 
 
@@ -381,32 +380,27 @@ with open(args.samples_to_exclude, 'r') as file:
     critical_samples = [line.strip() for line in file]
 
 columns_to_drop = [col for col in critical_samples if col in df.columns]
-columns_to_drop_y = [col for col in critical_samples if col in df_y.columns]
 
 # get genes to list of strings
 df['gene'] = df['gene'].apply(lambda x: x.replace('[','').replace(']','').replace(' ','').replace('\'','').split(','))
-df_y['gene'] = df_y['gene'].apply(lambda x: x.replace('[','').replace(']','').replace(' ','').replace('\'','').split(','))
 
 # Drop these columns from df_case
 df.drop(columns=columns_to_drop, inplace=True)
-df_y.drop(columns=columns_to_drop_y, inplace=True)
 
 # Reduce samples_cases by the dropped columns
 samples_cases = [item for item in samples_cases if item not in columns_to_drop]
 
 
 X = df[df['#CHROM']=='chrX']
-Y = df_y[df_y['#CHROM']=='chrY']
 try:
-    # Drop gnomAD_CN column from X and Y; mean coverage was calculated for autosomes
+    # Drop gnomAD_CN column from X; mean coverage was calculated for autosomes
     X.drop(columns=['gnomAD_CN'], inplace=True)
-    Y.drop(columns=['gnomAD_CN'], inplace=True)
 except:
     pass
 
 
 
-# Prefilter for variants with coverage deviation between 90 and 110% in comparison to gnomAD cohort. Not for chrX / chrY
+# Prefilter for variants with coverage deviation between 90 and 110% in comparison to gnomAD cohort. Not for chrX
 # Filter for gnomAD_CN values between 0.9 and 1.1 --> we want a normal coverage in CNV region in gnomAD dataset! Otherwise this indicates instable regions / regions with poor mappability
 df = df[((df['gnomAD_CN']>args.gnomad_lower_cov_threshold)&(df['gnomAD_CN']<args.gnomad_upper_cov_threshold))&(df['#CHROM']!='chrX')]
 
@@ -426,9 +420,8 @@ def is_list_only_empty_strings(lst):
 df_gene = df[~df['gene'].apply(is_list_only_empty_strings)]
 df_no_gene = df[df['gene'].apply(is_list_only_empty_strings)]
 
-# On X and Y, only variants with gene intersection are looked at
+# On chrX, only variants with gene intersection are looked at
 X = X[~X['gene'].apply(is_list_only_empty_strings)]
-Y = Y[~Y['gene'].apply(is_list_only_empty_strings)]
 
 
 
@@ -440,7 +433,7 @@ fam_lookup = dict(zip(fam_df['SampleID'], fam_df['FamilyID']))
 
 ### Analysis 1: Analysis of positions intersecting a gene 
 
-#One very important variable to be considered beforehand is in execute_CNV_analysis.sh, bp_around_genes. This is the amount of bp, which are additionally used for the intersection from the start and the end of genes. VERY important, since this has a direct impact on which lof values are listed in the single entries.
+# bp_around_genes (config_cnv.yaml, used in scripts/CNV_analysis.sh) is the number of bp added to both ends of each gene for the gene intersection; it determines which constraint values are attached to a variant.
 
 df_gene['p_value_cov_increased'], df_gene['p_value_cov_decreased'], df_gene['cov_results_cases'], df_gene['cov_results_control'], df_gene['deviating_cases'], df_gene['deviating_controls'] = zip(*df_gene.apply(calculate_coverage_deviations, axis=1))
 df_gene = adjust_bh_two_cols(df_gene)
@@ -452,7 +445,7 @@ samples_cases = [item for item in samples_cases if item in df_gene.columns]
 condition1 = (df_gene['FILTER'] == 'PASS') & (df_gene['n_non_reference'] >= args.n_non_reference_min)
 
 condition2 = (
-    ((df_gene['lof.pLI'] >= args.pLI_treshold) | (df_gene['lof.z'] >= args.lof_z_score_threshold)) &
+    ((df_gene['lof.pLI'] >= args.pLI_threshold) | (df_gene['lof.z'] >= args.lof_z_score_threshold)) &
     (df_gene['z_score_constraint'] >= args.constraint_z_score_threshold)
 )
 

@@ -401,32 +401,22 @@ for root_dir in root_dirs:
 #Normalize all CNVs (divide by reference copy number --> ratio of observed/expected)
 # Select columns
 cols_to_transform = samples_cases + samples_control
-# For rows not containing 'chrX' or 'chrY' in the first column, divide by 2
+# Autosomes: divide by 2
 mask_not_chrXY = ~df['#CHROM'].isin(['chrX', 'chrY'])
 df[cols_to_transform] = df[cols_to_transform].astype(float)
 df.loc[mask_not_chrXY, cols_to_transform] /= 2
 
 
 
-df_y = df[df['#CHROM']=='chrY']
+# chrY is not analysed
 df = df[df['#CHROM']!='chrY']
 
 
-# For rows with 'chrX' or 'chrY', apply gender-based rules
+# chrX: divide by 2 in female samples (male samples are haploid, ratio already observed/expected)
+mask_chrX = df['#CHROM'].isin(['chrX'])
 for col in cols_to_transform:
-    # Identify rows with 'chrX' or 'chrY'
-    mask_chrX = df['#CHROM'].isin(['chrX'])
-    #mask_chrY = df_y.iloc[:, 0] == 'chrY'
-    
-    # Apply gender-based division for 'chrX'; delete cols from chry df if female
     if genders.get(col) == 'female':
         df.loc[mask_chrX, col] /= 2
-        df_y.drop(columns=col, inplace=True)
-    #NO NEED to execute this, because it doesn't change anything
-    #elif genders.get(col) == 'male':
-    #    df.loc[mask_chrX, col] /= 1  # This line is optional as dividing by 1 leaves the value unchanged
-    #elif genders.get(col) == 'male':
-    #    df_y.loc[mask_chrY, col] /= 1  # This line is optional as dividing by 1 leaves the value unchanged
 
 
 
@@ -448,14 +438,6 @@ if len(df) > 0:
 else:
     df['p_values'] = np.nan
     df['p_values_adjusted'] = np.nan
-if len(df_y) > 0:
-    p_values_y, p_values_adjusted_y = perform_statistical_testing(df_y, [col for col in samples_cases if col in df_y.columns], [col for col in samples_control if col in df_y.columns], fam_lookup)
-    df_y['p_values'] = p_values_y
-    df_y['p_values_adjusted'] = p_values_adjusted_y
-    df_y = df_y[df_y['p_values_adjusted']<0.05]
-else:
-    df_y['p_values'] = np.nan
-    df_y['p_values_adjusted'] = np.nan
 
 
 
@@ -473,22 +455,10 @@ df['min_cases'] = df[samples_cases].min(axis=1)
 df['min_control'] = df[samples_control].min(axis=1)
 df['n_non_reference'] = df[samples_cases].apply(lambda x: (x != 1.0).sum(), axis=1)
 
-valid_cols_cases = [col for col in samples_cases if col in df_y.columns]
-valid_cols_controls = [col for col in samples_control if col in df_y.columns]
-
-df_y['max_cases'] = df_y[valid_cols_cases].max(axis=1)
-df_y['mean_control'] = df_y[valid_cols_controls].mean(axis=1)
-df_y['max_control'] = df_y[valid_cols_controls].max(axis=1)
-df_y['mean_cases'] = df_y[valid_cols_cases].mean(axis=1)
-df_y['min_control'] = df_y[valid_cols_controls].min(axis=1)
-df_y['min_cases'] = df_y[valid_cols_cases].min(axis=1)
-df_y['n_non_reference'] = df_y[valid_cols_cases].apply(lambda x: (x != 1.0).sum(), axis=1)
 
 df['cPOS'] = df['#CHROM'] + '-' +  df['POS'].astype(str) + '-' + df['END'].astype(str)
 #df.drop(columns=['#CHROM','POS','END'], inplace=True)
 
-df_y['cPOS'] = df_y['#CHROM'] + '-' +  df_y['POS'].astype(str) + '-' + df_y['END'].astype(str)
-#df_y.drop(columns=['#CHROM','POS','END'], inplace=True)
 
 
 
@@ -496,7 +466,7 @@ df_y['cPOS'] = df_y['#CHROM'] + '-' +  df_y['POS'].astype(str) + '-' + df_y['END
 df = df.astype({'POS': int, 'END': 'int'})
 
 
-# Annotate every row with the normalized mean COVERAGE (this are not CN calls!!!!!) --> If there are major deviations between this and the case samples, this presents further evidence for a potentially harmful variant
+# Annotate every row with the normalised mean gnomAD coverage (not a CN call); large deviations from the case samples add evidence for a potentially harmful variant
 coverage_df = pd.read_csv(args.coverage, sep='\t', header=None, names=['chr','start','end','mean'], compression='gzip', skiprows=1)
 
 coverage_df = coverage_df.astype({'chr': str, 'start': int, 'end': int, 'mean': int})
@@ -522,7 +492,7 @@ del coverage_pyranges
 
 df = df.astype({'POS': int, 'END': 'int'})
 
-# Annotate every row with the normalized mean COVERAGE (this are not CN calls!!!!!) --> If there are major deviations between this and the case samples, this presents further evidence for a potentially harmful variant
+# Annotate every row with the normalised mean gnomAD coverage (not a CN call); large deviations from the case samples add evidence for a potentially harmful variant
 zscore_df = pd.read_csv(args.constraint, sep='\t', compression='gzip')
 zscore_df = zscore_df[['chrom','start','end','z']]
 
@@ -542,9 +512,7 @@ del zscore_df
 
 # Sort
 df = df.sort_values(by=['p_values_adjusted'], ascending=True)
-df_y = df_y.sort_values(by=['p_values_adjusted'], ascending=True)
 
-# Write chrX and chrY out. Processing done for those here (not further developed!)
+# chrX results are additionally written to a separate file
 df[df['#CHROM']=='chrX'][['cPOS','max_cases','max_control','min_cases','min_control','mean_cases','mean_control','p_values','p_values_adjusted']].to_csv(f'{folder}/cnvs_significant_chrX_gc.txt', sep='\t', index=False)
-df_y[['cPOS','max_cases','max_control','min_cases','min_control','mean_cases','mean_control','p_values','p_values_adjusted']].to_csv(f'{folder}/cnvs_significant_chrY_gc.txt', sep='\t', index=False)
 df[['cPOS','gene','gnomAD_CN','n_non_reference','ID','p_values','p_values_adjusted','max_cases','max_control','min_cases','min_control','mean_cases','mean_control','z_score_constraint','lof.oe','lof.pLI','lof.z']+ samples_cases].to_csv(f'{folder}/cnvs_significant_gc.txt', sep='\t', index=False)
