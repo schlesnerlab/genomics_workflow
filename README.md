@@ -1,7 +1,6 @@
 # genomics_workflow
 
 [![Snakemake](https://img.shields.io/badge/snakemake-7.32.4-blue.svg?style=flat-square)](https://snakemake.readthedocs.io)
-[![Workflow dry-run](https://github.com/schlesnerlab/genomics_workflow/actions/workflows/dryrun.yml/badge.svg)](https://github.com/schlesnerlab/genomics_workflow/actions/workflows/dryrun.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
 
 Snakemake workflow for comparing germline variants between a **case cohort and a control cohort**
@@ -44,9 +43,9 @@ The workflow has two stages. Stage 1 is run once per cohort; stage 2 compares th
 
 | Entry point | Config | What it does |
 |---|---|---|
-| `snakefile_main` | `scripts/config_main.yaml` | Stage 1: variant calling of all classes for one cohort; sample relatedness (VCFtools `--relatedness2`); variants in ncRNA genes |
+| `snakefile_main` | `scripts/config_main.yaml` | Stage 1: variant calling of all classes for one cohort; sample relatedness (VCFtools `--relatedness2` on the GLnexus VCF) |
 | `snakefile_snps` | `scripts/config_snp.yaml` | Joint genotyping of both cohorts (GLnexus), QC, PCA, REGENIE single-variant and gene-burden tests (five DeepRVAT-based masks), optional ROH analysis |
-| `snakefile_cnv_analysis` | `scripts/config_cnv.yaml` | CNV case-only analysis (strata A1–A4) and optional case/control test |
+| `snakefile_cnv_analysis` | `scripts/config_cnv.yaml` | CNV case-only analysis (strata A1 autosomal genic, A2 chrX genic, A3 autosomal intergenic) and case/control test |
 | `snakefile_sv_analysis` | `scripts/config_sv.yaml` | Same for SVs |
 | `snakefile_str_analysis` | `scripts/config_str.yaml` | ExpansionHunter genotypes (allele-length tests) and ExpansionHunter Denovo outlier and case/control analyses (locus and motif level) |
 | `snakefile_mt` | `scripts/config_mt.yaml` | mtDNA variant and haplogroup enrichment |
@@ -87,7 +86,6 @@ Rules that run a container expect the image in `container/`, named exactly as be
 | What | Where | Used by |
 |---|---|---|
 | PLINK 2 (2.00a5.11LM) | `scripts/plink2` | `snakefile_snps` (PCA, REGENIE input) |
-| Picard (`picard.jar`) | `scripts/picard.jar` | `snakefile_main`, `gather_gvcfs` (SortVcf) |
 | PLINK 1.9 | `plink` in `scripts/config_snp.yaml` | ROH (`--homozyg` is not available in PLINK 2) |
 | HaploGrep 3 (3.3.2) with PhyloTree 17.2 | `path_to_haplogrep`, `phylogenetic_tree` in `scripts/config_main.yaml` | mtDNA haplogroups |
 | [DeepRVAT](https://github.com/PMBio/deeprvat) (0.1.0) | cloned into `deeprvat/`, with its conda environments `deeprvat_preprocess` and `deeprvat_annotations` and the annotation resources (VEP 109 cache and plugins, CADD, SpliceAI, PrimateAI, AbSplice) | burden-test annotations in `snakefile_snps` |
@@ -98,24 +96,22 @@ into `deeprvat/` before running, so relative paths do not work there.
 
 ### Conda environments
 
-All Python/R steps run in conda environments defined in `scripts/conda_*.yaml` (versions pinned
+All Python steps run in conda environments defined in `scripts/conda_*.yaml` (versions pinned
 to the thesis). Snakemake creates them on first use with `--use-conda`, which the included
 profile sets.
 
 ## Reference data
 
 All coordinates are GRCh38. Paths in `scripts/config_main.yaml` from `ref_fasta` to
-`rna_central_bed` are relative to `ref_dir_gatk`; the default sub-paths follow the
+`gridss_blacklist` are relative to `ref_dir_gatk`; the default sub-paths follow the
 [nf-core iGenomes](https://nf-co.re/docs/usage/reference_genomes) GATK GRCh38 layout.
 
 | Config key(s) | Content |
 |---|---|
-| `ref_fasta`, `ref_dict`, `intervals_list`, `intervals_bed`, `dbsnp_dir`, `snps_*`, `indel_*` | GATK resource bundle (reference, calling regions, dbSNP 146, HapMap 3.3, Omni 2.5, 1000G phase 1 SNPs, Mills and 1000G gold-standard indels, known indels) |
-| `intervals_list_dir`, `number_of_interval_lists` | One interval list per calling region for GenomicsDBImport, numbered from `0.interval_list`. Create them by running `scripts/create_genomicsDB_intervallists.sh` in that folder (it reads `wgs_calling_regions.hg38.interval_list`); set `number_of_interval_lists` to the number of files written |
+| `ref_fasta`, `ref_dict` | GATK resource bundle reference FASTA and sequence dictionary |
 | `par_bed` | Pseudo-autosomal regions (BED) |
 | `gridss_ref_fasta` | A separate copy of the reference FASTA for GRIDSS, which writes its own index files next to it |
 | `gridss_blacklist` | ENCODE unified GRCh38 blacklist (ENCFF356LFX) |
-| `rna_central_bed` | [RNAcentral](https://rnacentral.org) genome coordinates (BED) |
 | `cpp_table` | Contig-ploidy priors for GATK `DetermineGermlineContigPloidy` |
 | `mappability_map` | Delly GRCh38 mappability map (provided by the Delly authors) |
 | `variant_catalog` | ExpansionHunter variant catalogue (Illumina genome-wide STR catalogue) |
@@ -193,6 +189,11 @@ Thresholds that differed between the thesis cohorts:
 To run only some of the variant classes in stage 1, remove the corresponding targets from
 `rule all` in `snakefile_main`.
 
+To restrict stage 1 to parts of the genome, set `regional_analysis: "yes"` in
+`config_main.yaml` and either `region_or_genes: "regions"` with a BED file (`regions_bed_file`)
+or `region_or_genes: "genes"` with a list of gene symbols (`genes_list_file`, extended by
+`kbp_extension` kb on both sides).
+
 ## Running the workflow
 
 All commands are run from the repository root. Bind every folder outside the repository
@@ -214,6 +215,18 @@ snakemake -s snakefile_str_analysis --profile $PROFILE $BIND
 snakemake -s snakefile_mt           --profile $PROFILE $BIND
 ```
 
+`run_workflow.sh` runs these steps in one go, or a selection of them:
+
+```bash
+bash run_workflow.sh -c cases.txt -k controls.txt -m main,snps,cnv,sv,str,mt \
+  -- --singularity-args "-B $(pwd) -B /path/to/references"
+```
+
+Two analyses are not in `rule all` and are requested as targets: runs of homozygosity
+(`snakemake -s snakefile_snps results/roh/roh_results.tsv …`, or uncomment the ROH line in
+`rule all`) and the CNV/SV case/control test (`snakemake -s snakefile_cnv_analysis case_control …`,
+same for SVs).
+
 ## Outputs
 
 **Stage 1**, per cohort in `results_<cohort>/`:
@@ -227,7 +240,6 @@ snakemake -s snakefile_mt           --profile $PROFILE $BIND
 | `variant_calling/merged_STR.vcf.gz`, `variant_calling/STR/denovo/` | ExpansionHunter genotypes; ExpansionHunter Denovo profiles |
 | `variant_calling/MT_analysis/` | `merged.vcf.gz` (mtDNA variants), `haplogrep3`, `haplocheck.txt`, `haplocheck_contaminated_samples.txt` (> 3 % contamination) |
 | `relatedness.relatedness2` | Pairwise relatedness (VCFtools) |
-| `ncRNA/` | Variants of each class overlapping RNAcentral ncRNA genes |
 
 **Stage 2**, in `results/`:
 
@@ -235,12 +247,11 @@ snakemake -s snakefile_mt           --profile $PROFILE $BIND
 |---|---|
 | `snp/snp_Case.regenie` | REGENIE single-variant results |
 | `snp/snp_gene_<mask>_Case.regenie` | Gene-burden results per mask (`plof`, `mis_soft`, `mis_hard`, `spl_soft`, `spl_hard`) at AF thresholds 5 %, 10 % and singletons |
-| `roh/roh_results.tsv` | ROH case/control results per SNV (optional target) |
+| `roh/roh_results.tsv` | ROH case/control results per SNV (separate target, see above) |
 | `cnv/results_only_cases_A1_gene.tsv` | Case-only CNVs: autosomal, within a gene ±100 kb |
 | `cnv/results_only_cases_A2_chrX_gene.tsv` | Case-only CNVs: chromosome X, within a gene ±100 kb |
-| `cnv/results_only_cases_A3_chrY_gene.tsv` | Case-only CNVs: chromosome Y, within a gene ±100 kb (not evaluated in the thesis) |
-| `cnv/results_only_cases_A4_no_gene.tsv` | Case-only CNVs: autosomal, intergenic |
-| `cnv/cnvs_significant_gc*.txt` | Case/control test (optional target) |
+| `cnv/results_only_cases_A3_no_gene.tsv` | Case-only CNVs: autosomal, intergenic |
+| `cnv/cnvs_significant_gc.txt`, `cnv/cnvs_significant_chrX_gc.txt` | Case/control test (separate target, see above); the second file repeats the chrX rows |
 | `sv/` | Same files for SVs |
 | `str/str_out_{min,max,p}.tsv`, `str/only_cases.tsv` | ExpansionHunter allele-length tests |
 | `str_denovo/{outliers,case_control}{,_motif}.tsv` | ExpansionHunter Denovo results, annotated |
@@ -252,9 +263,9 @@ snakemake -s snakefile_mt           --profile $PROFILE $BIND
 bash .test/run_dryrun.sh
 ```
 
-dry-runs every entry point, including the additional targets, against empty placeholder files
-created in `.test/data/`. This checks that all Snakefiles parse and that every rule graph
-resolves; no tool is run. 
+dry-runs every entry point, the separate targets (ROH, CNV/SV case/control test), the
+regional analysis and `run_workflow.sh` against empty placeholder files created in `.test/data/`. This checks that all
+Snakefiles parse and that every rule graph resolves; no tool is run.
 
 ## Repository layout
 
@@ -265,6 +276,7 @@ resolves; no tool is run.
 ├── snakefile_sv_analysis        stage 2: SVs
 ├── snakefile_str_analysis       stage 2: STRs
 ├── snakefile_mt                 stage 2: mtDNA
+├── run_workflow.sh              runs stage 1 and the stage 2 modules in one go
 ├── scripts/
 │   ├── snakefile_*              rules included by snakefile_main
 │   ├── config_*.yaml            configuration
@@ -278,13 +290,14 @@ resolves; no tool is run.
 └── .test/                       dry-run test
 ```
 
-The scripts in `thesis_analyses/` produced figures and tables of the thesis from the workflow
-outputs; see [`thesis_analyses/README.md`](thesis_analyses/README.md).
+The scripts in `thesis_analyses/` cover the sample-level quality control before the association
+tests (coverage, GC bias, PCA, screening for known disease variants) and produce the figures and
+tables of the thesis from the workflow outputs; [`thesis_analyses/README.md`](thesis_analyses/README.md)
+lists which script belongs to which figure or table.
 
 ## Known limitations
 
-- GRCh38 and WGS only. Comments in `scripts/snakefile_cnv` and `scripts/snakefile_snp_indel` list
-  what to change for exome data.
+- GRCh38 and WGS only. Comments in `scripts/snakefile_cnv` list what to change for exome data.
 
 ## License and citation
 
