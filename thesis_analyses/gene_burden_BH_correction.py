@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
 """
 Benjamini-Hochberg FDR correction for the REGENIE gene-burden association
-tests (SNV/InDel gene-burden, thesis sections 3.1.4/3.1.5/3.1.6), replacing
-the Bonferroni cut-off derived from the total GENCODE v45 gene count (63 187).
+tests (SNV/InDel gene-burden, thesis Section 2.3.1; results in Sections
+3.1.4/3.1.5/3.1.6).
 
 For each cohort x mask, BH is applied within the mask (pooling its three
 AF thresholds, matching one Manhattan plot = one test family) and, for
-reference, also pooled across all five masks of a cohort. Neither changes
-the substantive conclusion (no gene reaches significance in any cohort),
-but removes the Bonferroni threshold derived from the GENCODE gene
-universe rather than the number of tests actually performed.
+reference, also pooled across all five masks of a cohort.
 
 Also regenerates the 15 gene-burden Manhattan plots (5 masks x 3 cohorts):
 -log10(P) of every test against its cumulative GRCh38 position (chr1-22, X;
 chromosome lengths taken from the reference FASTA index), with the three
-most significant tests labelled "<gene>: <AF threshold>". The P = 5e-8
-dashed significance line is removed; the y-axis is locked to the same
-height the line used to enforce, so the plots stay visually comparable to
-the earlier versions that showed the line.
+most significant tests labelled "<gene>: <AF threshold>". The y-axis
+always extends to at least -log10(5e-8), so all plots share a comparable
+scale.
 
 Inputs (REGENIE step-2 gene-burden output, one file per cohort x mask),
 expected under --regenie_dir in the layout of the thesis REGENIE runs:
@@ -29,7 +25,7 @@ with <mask> in plof, mis_hard, mis_soft, spl_hard, spl_soft.
 Outputs, under --out_dir:
   tables/<cohort>_gene_burden_BH.tsv       per-cohort table with q-values
   tables/all_cohorts_gene_burden_BH.tsv    all cohorts combined
-  figures/manhatten_<cohort>_<mask>.png    Manhattan plots (600 dpi)
+  figures/manhattan_<cohort>_<mask>.png    Manhattan plots (600 dpi)
 
 Example:
   python gene_burden_BH_correction.py \\
@@ -63,7 +59,7 @@ def build_cohorts(regenie_dir):
             for cohort, template in COHORT_TEMPLATES.items()}
 
 
-ALPHA_GWAS_LINE = 5e-8  # the line removed from the burden-test plots (kept only for y-axis height)
+ALPHA_GWAS_LINE = 5e-8  # sets the minimum y-axis height of the plots
 Q_SIG = 0.05
 
 
@@ -233,7 +229,7 @@ def plot_manhattan(regenie_path, out_png, chrom_order, chrom_sizes):
     fig, ax = plt.subplots(figsize=(10, 4))
     ax.scatter(df["pos_cum"], df["minus_log10P"], s=3, alpha=0.6)
 
-    # Draw the old GWAS line only so autoscale reserves its height, then drop it.
+    # Draw a line at P = 5e-8 so that autoscale reserves its height, then remove it.
     sig_line = ax.axhline(-np.log10(ALPHA_GWAS_LINE), linestyle="--", linewidth=1)
 
     for chrom in chrom_order[1:]:
@@ -267,7 +263,7 @@ def run_plots(cohorts, figures_dir, fai_path):
     for cohort, template in cohorts.items():
         for mask in MASKS:
             regenie_path = template.format(mask=mask)
-            out_png = os.path.join(figures_dir, f"manhatten_{cohort}_{mask}.png")
+            out_png = os.path.join(figures_dir, f"manhattan_{cohort}_{mask}.png")
             plot_manhattan(regenie_path, out_png, chrom_order, chrom_sizes)
 
 

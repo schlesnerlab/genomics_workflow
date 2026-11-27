@@ -1,14 +1,17 @@
 # Environment for GC-bias quantification and the figures/tables in thesis_analyses/
-# (Python 3.10.8 stack). Versions as listed in Supplementary Table S1 of the thesis
-# unless marked otherwise.
+# (Python 3.10.8 stack). Versions as used for the thesis (see Supplementary Table S1).
 #
 # Covers:
 #   - scripts/compute_gc_bias_score.py
+#   - thesis_analyses/gc_bias_compute.sh                 (computeGCBias; also needs samtools, see below)
+#   - thesis_analyses/flag_gc_biased_samples.py
 #   - thesis_analyses/plot_cnv_counts_vs_gc_bias.py      (also needs bcftools, see conda_snp.yaml)
 #   - thesis_analyses/plot_str_counts_vs_gc_bias.py
 #   - thesis_analyses/plot_str_motif_counts_vs_gc_bias.py
+#   - thesis_analyses/mean_coverage_histogram.py
+#   - thesis_analyses/variant_count_statistics.py
+#   - thesis_analyses/manhattan_single_variant.py
 #   - thesis_analyses/gene_burden_BH_correction.py       (BH tables + Manhattan plots)
-#   - thesis_analyses/genomic_inflation_qq.py            (lambda_GC + QQ plots)
 
 name: plotting_env
 channels:
@@ -21,14 +24,12 @@ dependencies:
   # --- core numerics / dataframes -------------------------------------
   - pandas=2.1.1
   - numpy=1.26.2
-  - scipy=1.11.4                 # spearmanr for the GC-bias scatter plots
+  - scipy=1.11.4                 # spearmanr (GC-bias plots), mannwhitneyu (variant counts)
   - statsmodels=0.14.1           # multipletests (Benjamini-Hochberg)
 
   # --- plotting -------------------------------------------------------
-  - matplotlib=3.8.2             # Manhattan, QQ, MAF histograms
+  - matplotlib=3.8.2             # Manhattan plots
   - seaborn=0.13.1               # scatterplot, swarmplot, histplot
-  - tabulate=0.9.0               # report.md of genomic_inflation_qq.py; not listed in Table S1,
-                                 # version of the thesis analysis environment
 
   # --- GC-bias quantification -----------------------------------------
   - deeptools=3.5.4              # computeGCBias

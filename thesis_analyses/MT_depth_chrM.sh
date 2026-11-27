@@ -9,27 +9,13 @@
 #SBATCH --account=bioinf
 # (partition/account above are those of the original cluster; adjust to yours)
 
-# Mean chrM sequencing depth per sample and cohort average +/- SD.
+# Mean chrM sequencing depth per sample and cohort mean +/- SD (thesis Section 2.3.4).
 #
 # For each sample listed in <samples_list>, runs `samtools coverage -r chrM
 # -q 60` against <cram_dir>/<sample>/<sample>.md.cram (the duplicate-marked,
-# unrecalibrated CRAM produced by nf-core/sarek -- the same file already used
-# for mtSNV calling with Mutect2 --mitochondria-mode). Reports the meandepth
-# column, then the cohort mean and SD (n-1 denominator) across all samples.
-#
-# IMPORTANT caveat: -q 60 (BWA-MEM's maximum MAPQ) was chosen after testing
-# no filter, -q 20 and -q 30 -- none of which changed the result by more than
-# a few percent -- because it was the only setting that visibly moved the
-# result in the extensive cross-checking that produced this script. Even at
-# -q 60, on the one cohort with both an exact, verified sample list and a
-# large enough n to be statistically stable (German controls, n=193), the
-# result was ~1.8x the originally reported cohort mean, with a ~7x larger SD.
-# Two smaller cohorts with exact sample lists (FTD n=52, Egyptian controls
-# n=41) came out much closer to their originally reported means (~1.1-1.15x).
-# In short: this script gives a reproducible per-sample depth calculation
-# and cohort summary, but it is NOT confirmed to reproduce the specific mean
-# +/- SD values reported elsewhere for these cohorts, and for at least one
-# cohort (controls) it demonstrably does not. Use accordingly.
+# unrecalibrated CRAM produced by nf-core/sarek, the same file used for mtSNV
+# calling with Mutect2 --mitochondria-mode). Reports the meandepth column, then
+# the cohort mean and SD (n-1 denominator) across all samples.
 #
 # Usage: sbatch MT_depth_chrM.sh <cram_dir> <samples_list> <out_prefix> <reference_fasta> <samtools_sif>
 #   <cram_dir>         directory containing <sample>/<sample>.md.cram

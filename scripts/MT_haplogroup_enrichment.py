@@ -97,4 +97,4 @@ else:
 
 # 6) final sort & (optionally) save
 res_df = res_df.sort_values(['p_value'], na_position='last')
-res_df.to_csv(args.output, index=False)
+res_df.to_csv(args.output, sep='\t', index=False)

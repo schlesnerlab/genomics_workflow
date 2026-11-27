@@ -1,6 +1,6 @@
 # Environment for the mtDNA contamination check (haplocheck, snakefile_main) and the
 # MT enrichment analysis (snakefile_mt).
-# Versions as listed in Supplementary Table S1 of the thesis unless marked otherwise.
+# Versions as used for the thesis (see Supplementary Table S1).
 name: mt_env
 channels:
   - conda-forge

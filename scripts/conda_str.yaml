@@ -1,5 +1,5 @@
 # Environment for the STR case/control analysis (snakefile_str_analysis).
-# Versions as listed in Supplementary Table S1 of the thesis unless marked otherwise.
+# Versions as used for the thesis (see Supplementary Table S1).
 name: str_env
 channels:
   - conda-forge

@@ -378,7 +378,7 @@ df = df.drop(indices_to_remove)
 
 
 
-df_y = df[df['#CHROM']=='chrY']
+# chrY is not analysed
 df = df[df['#CHROM']!='chrY']
 
 
@@ -400,14 +400,6 @@ if len(df) > 0:
 else:
     df['p_values'] = np.nan
     df['p_values_adjusted'] = np.nan
-if len(df_y) > 0:
-    p_values_y, p_values_adjusted_y = perform_statistical_testing(df_y, [col for col in samples_cases if col in df_y.columns], [col for col in samples_control if col in df_y.columns], fam_lookup)
-    df_y['p_values'] = p_values_y
-    df_y['p_values_adjusted'] = p_values_adjusted_y
-    df_y = df_y[df_y['p_values_adjusted']<0.05]
-else:
-    df_y['p_values'] = np.nan
-    df_y['p_values_adjusted'] = np.nan
 
 
 
@@ -423,27 +415,16 @@ df['min_cases'] = df[samples_cases].min(axis=1)
 df['min_control'] = df[samples_control].min(axis=1)
 df['n_non_reference'] = df[samples_cases].apply(lambda x: ((x != 0) & (x != -1)).sum(), axis=1)
 
-valid_cols_cases = [col for col in samples_cases if col in df_y.columns]
-valid_cols_controls = [col for col in samples_control if col in df_y.columns]
-
-df_y['max_cases'] = df_y[valid_cols_cases].max(axis=1)
-df_y['mean_control'] = df_y[valid_cols_controls].apply(lambda row: row[row != -1].mean(), axis=1)
-df_y['max_control'] = df_y[valid_cols_controls].max(axis=1)
-df_y['mean_cases'] = df_y[valid_cols_cases].apply(lambda row: row[row != -1].mean(), axis=1)
-df_y['min_control'] = df_y[valid_cols_controls].min(axis=1)
-df_y['min_cases'] = df_y[valid_cols_cases].min(axis=1)
-df_y['n_non_reference'] = df_y[valid_cols_cases].apply(lambda x: ((x != 0) & (x != -1)).sum(), axis=1)
 
 df['cPOS'] = df['#CHROM'] + '-' +  df['POS'].astype(str) + '-' + df['END'].astype(str)
 
-df_y['cPOS'] = df_y['#CHROM'] + '-' +  df_y['POS'].astype(str) + '-' + df_y['END'].astype(str)
 
 
 
 
 df = df.astype({'POS': int, 'END': 'int'})
 
-# Annotate every row with the normalized mean COVERAGE (this are not CN calls!!!!!) --> If there are major deviations between this and the case samples, this presents further evidence for a potentially harmful variant
+# Annotate every row with the normalised mean gnomAD coverage (not a CN call); large deviations from the case samples add evidence for a potentially harmful variant
 coverage_df = pd.read_csv(args.coverage, sep='\t', header=None, names=['chr','start','end','mean'], compression='gzip', skiprows=1)
 
 coverage_df = coverage_df.astype({'chr': str, 'start': int, 'end': int, 'mean': int})
@@ -469,7 +450,7 @@ del coverage_pyranges
 
 df = df.astype({'POS': int, 'END': 'int'})
 
-# Annotate every row with the normalized mean COVERAGE (this are not CN calls!!!!!) --> If there are major deviations between this and the case samples, this presents further evidence for a potentially harmful variant
+# Annotate every row with the normalised mean gnomAD coverage (not a CN call); large deviations from the case samples add evidence for a potentially harmful variant
 zscore_df = pd.read_csv(args.constraint, sep='\t', compression='gzip')
 zscore_df = zscore_df[['chrom','start','end','z']]
 
@@ -491,15 +472,12 @@ del zscore_df
 # Filter for positions, which are more drastically affected in cases than controls. A check of the other variants in gnomAD has shown, that those are very common deletions.
 # (this makes sense because of the GT transformation performed beforehand. Int number tells, how many alleles are affected)
 df = df[df['mean_cases']>df['mean_control']]
-df_y = df_y[df_y['mean_cases']>df_y['mean_control']]
 
 # Sort
 df = df.sort_values(by=['p_values_adjusted'], ascending=True)
-df_y = df_y.sort_values(by=['p_values_adjusted'], ascending=True)
 
-# Write chrX and chrY out. Processing done for those here (not further developed!)
+# chrX results are additionally written to a separate file
 df[df['#CHROM']=='chrX'][['cPOS','max_cases','max_control','min_cases','min_control','mean_cases','mean_control','p_values','p_values_adjusted']].to_csv(f'{folder}/svs_significant_chrX_gc.txt', sep='\t', index=False)
-df_y[['cPOS','max_cases','max_control','min_cases','min_control','mean_cases','mean_control','p_values','p_values_adjusted']].to_csv(f'{folder}/svs_significant_chrY_gc.txt', sep='\t', index=False)
 df[['cPOS','gene','gnomAD_CN','n_non_reference','ID','p_values','p_values_adjusted','max_cases','max_control','min_cases','min_control','mean_cases','mean_control','z_score_constraint','lof.oe','lof.pLI','lof.z']+ samples_cases].to_csv(f'{folder}/svs_significant_gc.txt', sep='\t', index=False)
 
 # Write temp file for df out to get an overview of positions

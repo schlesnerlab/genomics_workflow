@@ -39,32 +39,17 @@ folder_for_marked_duplicates: "results_{case_or_control}/preprocessing/markdupli
 cache_and_temp: "/dev/shm"
 absolute_path_to_workdir: "/enter/path/to/working/directory"
 
-# GATK reference files; all paths below up to rna_central_bed are relative to ref_dir_gatk
+# GATK reference files; all paths below up to gridss_blacklist are relative to ref_dir_gatk
 ref_dir_gatk: "path/to/reference/files"
 
 ref_fasta: "Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta"
 ref_dict: "Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.dict"
-# Interval list for HaplotypeCaller --> has to be adapted if working on exome data
-intervals_list: "Homo_sapiens/GATK/GRCh38/Annotation/intervals/wgs_calling_regions.hg38.interval_list"
-# Folder with interval lists 0.interval_list ... <number_of_interval_lists - 1>.interval_list for GenomicsDBImport
-# (can be created with scripts/create_genomicsDB_intervallists.sh) --> has to be adapted if working on exome data
-intervals_list_dir: "Homo_sapiens/GATK/GRCh38/Annotation/intervals/genomicsDB_intervallists"
-number_of_interval_lists: 356
-intervals_bed: "Homo_sapiens/GATK/GRCh38/Annotation/intervals/wgs_calling_regions_noseconds.hg38.bed"
-dbsnp_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/dbsnp_146.hg38.vcf.gz"
-snps_1000G_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/1000G_phase1.snps.high_confidence.hg38.vcf.gz"
-snps_hapmap_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/hapmap_3.3.hg38.vcf.gz"
-snps_omni_1000G_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/1000G_omni2.5.hg38.vcf.gz"
-indel_mill_1000G_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/Mills_and_1000G_gold_standard.indels.hg38.vcf.gz"
-indel_hg38_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/beta/Homo_sapiens_assembly38.known_indels.vcf.gz"
 # Pseudo-autosomal regions of GRCh38 (BED), used by DeepVariant for male samples
 par_bed: "GRCh38_PAR.bed"
 # Separate copy of the reference FASTA for GRIDSS (GRIDSS writes its own index files next to it)
 gridss_ref_fasta: "Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta_gridss/Homo_sapiens_assembly38.fasta"
 # GRIDSS blacklist (ENCODE unified GRCh38 blacklist)
 gridss_blacklist: "GRCh38_unified_blacklist.bed"
-# RNAcentral ncRNA coordinates (BED, GRCh38), used to extract variants in ncRNA genes
-rna_central_bed: "rna_central_GRCh38.bed.gz"
 
 # Absolute paths
 # GATK contig-ploidy priors table for DetermineGermlineContigPloidy
@@ -84,7 +69,7 @@ phylogenetic_tree: "phylotree-rcrs@17.2"
 
 # Specify thresholds
 #------------------------------------------------------------------------------------------------------
-# Number of interval lists to scatter over during HaplotypeCaller and GATK gCNV calling
+# Number of interval lists to scatter over during GATK gCNV calling
 scattered_lists: 10
 
 #------------------------------------------------------------------------------------------------------

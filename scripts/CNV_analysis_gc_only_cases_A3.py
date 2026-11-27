@@ -12,9 +12,10 @@ from collections import defaultdict
 
 
 
+
 parser = argparse.ArgumentParser(description='Preprocess CNV file for further analysis')
 parser.add_argument('--folder', type=str, help='Folder where the CNV file is located')
-parser.add_argument('--pLI_treshold', type=float, help='Threshold for pLI values')
+parser.add_argument('--pLI_threshold', type=float, help='Threshold for pLI values')
 parser.add_argument('--lof_z_score_threshold', type=float, help='Threshold for lof_z_score values')
 parser.add_argument('--constraint_z_score_threshold', type=float, help='Threshold for constraint_z_score values')
 parser.add_argument('--n_non_reference_min', type=int, help='Minimum number of non-reference samples')
@@ -35,11 +36,10 @@ parser.add_argument('--p_threshold', type=str, help='Threshold for accepting p-v
 parser.add_argument('--family_file_cases', type=str, help='Family file for cases')
 
 
-
 args = parser.parse_args()
 folder = args.folder
 
-pLI_treshold = args.pLI_treshold
+pLI_threshold = args.pLI_threshold
 lof_z_score_threshold = args.lof_z_score_threshold
 constraint_z_score_threshold = args.constraint_z_score_threshold
 n_non_reference_min = args.n_non_reference_min
@@ -55,6 +55,9 @@ root_dirs = [Path(args.case_calls),Path(args.control_calls)]
 # Path to the shell script
 script_path = './scripts/get_coverage_for_position.sh'
 cram_directories = [args.case_crams, args.control_crams]
+
+
+
 
 
 
@@ -305,6 +308,7 @@ def calculate_coverage_deviations(row):
 
 
 
+
 def adjust_bh_two_cols(
     df: pd.DataFrame,
     col_inc: str = "p_value_cov_increased",
@@ -344,9 +348,13 @@ def adjust_bh_two_cols(
 
 
 
+
+
+
+
+
 # READ IN
 df = pd.read_csv(f'{folder}/save_intermediate_results_df.tsv', sep='\t')
-df_y = pd.read_csv(f'{folder}/save_intermediate_results_df_y.tsv', sep='\t')
 
 
 
@@ -373,24 +381,23 @@ with open(args.samples_to_exclude, 'r') as file:
     critical_samples = [line.strip() for line in file]
 
 columns_to_drop = [col for col in critical_samples if col in df.columns]
-columns_to_drop_y = [col for col in critical_samples if col in df_y.columns]
 
 # get genes to list of strings
 df['gene'] = df['gene'].apply(lambda x: x.replace('[','').replace(']','').replace(' ','').replace('\'','').split(','))
-df_y['gene'] = df_y['gene'].apply(lambda x: x.replace('[','').replace(']','').replace(' ','').replace('\'','').split(','))
 
 # Drop these columns from df_case
 df.drop(columns=columns_to_drop, inplace=True)
-df_y.drop(columns=columns_to_drop_y, inplace=True)
 
 # Reduce samples_cases by the dropped columns
 samples_cases = [item for item in samples_cases if item not in columns_to_drop]
 
 
 
-# Prefilter for variants with coverage deviation between 90 and 110% in comparison to gnomAD cohort. Not for chrX / chrY
-# Filter for gnomAD_CN values between 0.9 and 1.1 --> we want a normal coverage in SV region in gnomAD dataset! Otherwise this indicates instable regions / regions with poor mappability
-df = df[((df['gnomAD_CN']>0.9)&(df['gnomAD_CN']<1.1))&(df['#CHROM']!='chrX')]
+
+
+# Prefilter for variants with coverage deviation between 90 and 110% in comparison to gnomAD cohort. Not for chrX
+# Filter for gnomAD_CN values between 0.9 and 1.1 --> we want a normal coverage in CNV region in gnomAD dataset! Otherwise this indicates instable regions / regions with poor mappability
+df = df[((df['gnomAD_CN']>args.gnomad_lower_cov_threshold)&(df['gnomAD_CN']<args.gnomad_upper_cov_threshold))&(df['#CHROM']!='chrX')]
 
 # Get True values, if gene list is empty!
 def is_list_only_empty_strings(lst):
@@ -408,6 +415,14 @@ def is_list_only_empty_strings(lst):
 df_gene = df[~df['gene'].apply(is_list_only_empty_strings)]
 df_no_gene = df[df['gene'].apply(is_list_only_empty_strings)]
 
+# On chrX, only variants with gene intersection are looked at
+X = X[~X['gene'].apply(is_list_only_empty_strings)]
+
+
+
+def get_affected_samples(row, columns_to_select):
+    selected_columns = row.loc[columns_to_select][(row[columns_to_select] != 0) & (row[columns_to_select] != -1)]
+    return selected_columns.index.to_list()
 
 
 
@@ -416,29 +431,21 @@ fam_df = pd.read_csv(args.family_file_cases, sep='\t',
 fam_lookup = dict(zip(fam_df['SampleID'], fam_df['FamilyID']))
 
 
-
-
-
-### Analysis 4: Analysis of positions not intersecting a gene
+### Analysis 3: Analysis of positions not intersecting a gene
 
 
 # Subselection of the df"
-## Before, filtering was also done for z_score_constraint>3 and gnomAD threshold with 1.05 instead of 1.07 and 0.05 instead of 0.03
 samples_cases = [item for item in samples_cases if item in df_no_gene.columns]
+
+
+df_no_gene = df_no_gene[(df_no_gene['FILTER'] == 'PASS') & (df_no_gene['n_non_reference']>=args.n_non_reference_min)]
 
 df_no_gene['p_value_cov_increased'], df_no_gene['p_value_cov_decreased'], df_no_gene['cov_results_cases'], df_no_gene['cov_results_control'], df_no_gene['deviating_cases'], df_no_gene['deviating_controls'] = zip(*df_no_gene.apply(calculate_coverage_deviations, axis=1))
 df_no_gene = adjust_bh_two_cols(df_no_gene)
 
-condition1 = (df_no_gene['FILTER'] == 'PASS') & (df_no_gene['n_non_reference'] >= n_non_reference_min)
-
-condition3 = (
-    ((df_no_gene['p_value_cov_increased_bh_adj'] < args.p_threshold) & ((~df_no_gene['ID'].str.contains('DEL')) | (df_no_gene['p_value_cov_decreased_bh_adj'] < args.p_threshold))) |
-    ((df_no_gene['p_value_cov_decreased_bh_adj'] < args.p_threshold) & ((~df_no_gene['ID'].str.contains('INS')) | (df_no_gene['p_value_cov_increased_bh_adj'] < args.p_threshold)))
-)
-
-df_filtered = df_no_gene[condition1 & condition3]
-
+df_filtered = df_no_gene[(((df_no_gene['FILTER'] == 'PASS')) & (df_no_gene['n_non_reference']>=args.n_non_reference_min)) &
+                      ((df_no_gene['p_value_cov_increased_bh_adj']<args.p_threshold)|(df_no_gene['p_value_cov_decreased_bh_adj']<args.p_threshold))]
 
 df_filtered['affected_samples'] = df_filtered.apply(lambda row: get_affected_samples(row, samples_cases), axis=1)
 
-df_filtered.to_csv(f'{folder}/results_only_cases_A4_no_gene.tsv', sep='\t', index=False)
+df_filtered.to_csv(f'{folder}/results_only_cases_A3_no_gene.tsv', sep='\t', index=False)
