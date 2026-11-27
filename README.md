@@ -41,16 +41,6 @@ in detail. Software versions follow the thesis (Supplementary Table S1).
 
 The workflow has two stages. Stage 1 is run once per cohort; stage 2 compares the two cohorts.
 
-```mermaid
-flowchart LR
-    S1[nf-core/sarek<br>cases] --> M1[snakefile_main<br>case_or_control: case]
-    S2[nf-core/sarek<br>controls] --> M2[snakefile_main<br>case_or_control: control]
-    M1 & M2 --> A1[snakefile_snps<br>SNVs/indels, burden, ROH]
-    M1 & M2 --> A2[snakefile_cnv_analysis]
-    M1 & M2 --> A3[snakefile_sv_analysis]
-    M1 & M2 --> A4[snakefile_str_analysis]
-    M1 & M2 --> A5[snakefile_mt]
-```
 
 | Entry point | Config | What it does |
 |---|---|---|
