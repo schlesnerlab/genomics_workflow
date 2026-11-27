@@ -1,0 +1,10 @@
+# Environment for thesis_analyses/PCA.R (R 4.3.1 stack, versions as listed in
+# Supplementary Table S1 of the thesis).
+name: r_env
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - r-base=4.3.1
+  - r-ggplot2=3.5.0
+  - r-tidyverse=2.0.0
