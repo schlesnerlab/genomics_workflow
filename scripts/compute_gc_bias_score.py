@@ -22,10 +22,9 @@ Output: a TSV with a header line and two columns, `list1` (sample ID) and
 `list2` (score), sorted by score in descending order. Samples without a
 frequency file are skipped with a warning on stderr.
 
-No sample-level cut-off is applied: the output lists the score of every
-sample. To build a `samples_to_exclude` file for the workflow (one sample ID
-per line, no header), choose a score threshold and keep the IDs above it,
-e.g.  awk -F'\\t' 'NR > 1 && $2 > THRESHOLD {print $1}' scores.tsv
+The output lists the score of every sample. thesis_analyses/flag_gc_biased_samples.py
+compares the case scores with the mean score of the reference controls and
+writes the flagged libraries (input for `samples_to_exclude`).
 
 The output TSV is also the --gc-bias-tsv input of the GC-bias QC plots in
 thesis_analyses/.

@@ -1,5 +1,5 @@
 # Environment for the SV case/control analysis (snakefile_sv_analysis).
-# Versions as listed in Supplementary Table S1 of the thesis unless marked otherwise.
+# Versions as used for the thesis (see Supplementary Table S1).
 name: sv_env
 channels:
   - conda-forge

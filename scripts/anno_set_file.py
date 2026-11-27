@@ -184,7 +184,7 @@ set_file_anno = merged_genes[['ID','gene_name']]
 set_file = pd.merge(genes_or_rna_extended, set_file_anno, left_on='gene', right_on = 'gene_name', how='right')
 set_file.drop(columns=['gene_name'], inplace = True)
 
-# Fill variants which do not intersect with a gene / RNA / ... with default values, which groups them into one hugh set --> maybe i have to delete this
+# Fill variants which do not intersect with a gene / RNA / ... with default values, which groups them into one set
 set_file['gene'].fillna('non_coding', inplace=True)
 set_file['chr'].fillna('chrY', inplace=True)
 set_file['start'].fillna(0, inplace=True)

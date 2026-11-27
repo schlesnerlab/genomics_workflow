@@ -185,7 +185,7 @@ def main():
     # --- tidy & save --------------------------------------------------------
     merged = merged.sort_values('p_value', ascending=True)
 
-    merged.to_csv(args.output, index=False)
+    merged.to_csv(args.output, sep='\t', index=False)
 
 if __name__ == '__main__':
     main()

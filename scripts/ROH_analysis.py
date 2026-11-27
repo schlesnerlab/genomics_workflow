@@ -116,7 +116,7 @@ for idx, row in intervals.iterrows():
     intervals.at[idx, 'affected_family_members'] = multi
 
 
-# Fisher adjusting for family members. Readjustment is not possible - it just is supposed to show a difference in the calculation which should be reflected in the interpretation
+# Fisher's exact test on the case/control ROH counts of each interval
 a = intervals["n_aff"].to_numpy(np.uintp)
 b = (n_aff - intervals["n_aff"]).astype(np.uintp).to_numpy()
 c = intervals["n_unaff"].to_numpy(np.uintp)
@@ -124,5 +124,4 @@ d = (n_unaff - intervals["n_unaff"]).astype(np.uintp).to_numpy()
 
 intervals["p_value_fam_adjusted_wo_multiple_testing_correction"] = pvalue_npy(a, b, c, d)[2]
 
-# In this analysis, affected family members are listed, but not adjusted for in the p-value calculation!!!!
 intervals.to_csv(args.output, sep="\t", index=False)

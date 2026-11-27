@@ -184,7 +184,7 @@ args = parser.parse_args()
 with open(args.samples_to_exclude, 'r') as file:
     critical_samples = [line.strip() for line in file]
 
-# Need to be specified!!!
+# Input and output files
 file_name_case = args.cases
 file_name_control = args.controls
 documentation_file = args.documentation
@@ -322,7 +322,7 @@ for i in samples_control:
 percentage_non_zero_case = df_case.apply(lambda row: sum(is_not_excluded(x) for x in row.drop('position-code')) / len(row.drop('position-code')), axis=1)
 percentage_non_zero_control = df_control.apply(lambda row: sum(is_not_excluded(x) for x in row.drop('position-code')) / len(row.drop('position-code')), axis=1)
 # Filter the DataFrame to keep rows where more than XX% of the values (excluding 'position-code') are not zero
-# Rows with only 0s leed to problems in calculating p_values later on!!
+# Rows with only 0s lead to problems in calculating p-values later on
 cut_off = 0.1
 df_case = df_case[percentage_non_zero_case > cut_off]
 df_control = df_control[percentage_non_zero_control > cut_off]

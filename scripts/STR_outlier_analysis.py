@@ -202,8 +202,8 @@ def main():
     # adjust per row
     df_filtered = df_filtered.apply(lambda r: adjust_row(r, fam_map), axis=1)
 
-    # control zscore
-    df_filtered['top_control_zscore'] = df_filtered.apply(extract_highest_control, axis=1)
+    # highest count among the samples that are not high-count cases
+    df_filtered['max_count_other_samples'] = df_filtered.apply(extract_highest_control, axis=1)
 
     # locus→gene overlap + constraint
     if args.locus:

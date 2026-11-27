@@ -148,7 +148,7 @@ rule create_phenotype_file:
         """
 
 
-# Plink creates a bed bim bam fileset. In the bim file, ALT comes before REF!! This is important for downstream usage of regenie, since --ref-first should be omitted from the command line call!
+# Plink creates a bed bim bam fileset. In the bim file, ALT comes before REF. This is important for downstream usage of regenie, since --ref-first should be omitted from the command line call!
 rule plink2_create_bed:
     input:
         vcf = os.path.join(config["out_dir"],"cohort.SNP.vcf.gz"),
@@ -266,7 +266,7 @@ rule filter_zero_variance_snps:
 # Create a list of snps to be included in step1, which have 
 #   a) an AF greater than 0.01 in the provided cohort (acc .to the documentation this is necessary) AND
 #   b) choose randomly a maximum of 500000 SNPs to prevent very long runtimes (subsetted to gene regions)
-#   (acc .to the documentation this is necessary). Excluded variants should definitly be kept during step 2!!!!!
+#   (acc .to the documentation this is necessary). Excluded variants should be kept during step 2.
 # Variants with no variance (e.g. all samples are HET or have missing GT) have to be filtered out, since those lead to an error as well
 rule plink2_get_pass_snps:
     input:
