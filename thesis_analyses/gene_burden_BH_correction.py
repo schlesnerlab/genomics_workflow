@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Benjamini-Hochberg FDR correction for the REGENIE gene-burden association
-tests (SNV/InDel gene-burden, sections 3.1.4/3.1.5/3.1.6), replacing the
-Bonferroni cut-off derived from the total GENCODE v45 gene count (63 187).
+tests (SNV/InDel gene-burden, thesis sections 3.1.4/3.1.5/3.1.6), replacing
+the Bonferroni cut-off derived from the total GENCODE v45 gene count (63 187).
 
 For each cohort x mask, BH is applied within the mask (pooling its three
 AF thresholds, matching one Manhattan plot = one test family) and, for
@@ -11,13 +11,34 @@ the substantive conclusion (no gene reaches significance in any cohort),
 but removes the Bonferroni threshold derived from the GENCODE gene
 universe rather than the number of tests actually performed.
 
-Also regenerates the 15 gene-burden Manhattan plots (5 masks x 3 cohorts)
-using the plotting logic from regenie/manhattan_qq_2.ipynb verbatim, with
-the P = 5e-8 dashed significance line removed. The y-axis is locked to the
-same height the line used to enforce, so the plots stay visually
-comparable to the originals.
+Also regenerates the 15 gene-burden Manhattan plots (5 masks x 3 cohorts):
+-log10(P) of every test against its cumulative GRCh38 position (chr1-22, X;
+chromosome lengths taken from the reference FASTA index), with the three
+most significant tests labelled "<gene>: <AF threshold>". The P = 5e-8
+dashed significance line is removed; the y-axis is locked to the same
+height the line used to enforce, so the plots stay visually comparable to
+the earlier versions that showed the line.
+
+Inputs (REGENIE step-2 gene-burden output, one file per cohort x mask),
+expected under --regenie_dir in the layout of the thesis REGENIE runs:
+  results_fALS/fALS_gene_<mask>_ALS.regenie
+  results_FTD/FTD_gene_<mask>_FTD.regenie
+  results/egypt_sALS_gene_<mask>_ALS.regenie
+with <mask> in plof, mis_hard, mis_soft, spl_hard, spl_soft.
+
+Outputs, under --out_dir:
+  tables/<cohort>_gene_burden_BH.tsv       per-cohort table with q-values
+  tables/all_cohorts_gene_burden_BH.tsv    all cohorts combined
+  figures/manhatten_<cohort>_<mask>.png    Manhattan plots (600 dpi)
+
+Example:
+  python gene_burden_BH_correction.py \\
+    --regenie_dir path/to/regenie \\
+    --reference_fai path/to/Homo_sapiens_assembly38.fasta.fai \\
+    --out_dir path/to/gene_burden_BH
 """
 
+import argparse
 import os
 import pandas as pd
 import numpy as np
@@ -26,24 +47,21 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from statsmodels.stats.multitest import multipletests
 
-# ----- paths -----------------------------------------------------------
-REGENIE_DIR = "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie"
-FAI_PATH = (
-    "/hpc/gpfs2/home/u/frajonas/references_hg38/Homo_sapiens/GATK/GRCh38/"
-    "Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta.fai"
-)
-OUT_DIR = "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/review_output/gene_burden_BH"
-TABLES_DIR = os.path.join(OUT_DIR, "tables")
-FIGURES_DIR = os.path.join(OUT_DIR, "figures")
-
 MASKS = ["plof", "mis_hard", "mis_soft", "spl_hard", "spl_soft"]
 
-# cohort -> (regenie file template, phenotype suffix in ID column)
-COHORTS = {
-    "fALS": os.path.join(REGENIE_DIR, "results_fALS", "fALS_gene_{mask}_ALS.regenie"),
-    "FTD": os.path.join(REGENIE_DIR, "results_FTD", "FTD_gene_{mask}_FTD.regenie"),
-    "egypt": os.path.join(REGENIE_DIR, "results", "egypt_sALS_gene_{mask}_ALS.regenie"),
+# cohort -> regenie gene-burden file template, relative to --regenie_dir
+COHORT_TEMPLATES = {
+    "fALS": os.path.join("results_fALS", "fALS_gene_{mask}_ALS.regenie"),
+    "FTD": os.path.join("results_FTD", "FTD_gene_{mask}_FTD.regenie"),
+    "egypt": os.path.join("results", "egypt_sALS_gene_{mask}_ALS.regenie"),
 }
+
+
+def build_cohorts(regenie_dir):
+    """cohort -> absolute regenie file template (with a {mask} placeholder)."""
+    return {cohort: os.path.join(regenie_dir, template)
+            for cohort, template in COHORT_TEMPLATES.items()}
+
 
 ALPHA_GWAS_LINE = 5e-8  # the line removed from the burden-test plots (kept only for y-axis height)
 Q_SIG = 0.05
@@ -65,11 +83,11 @@ def load_regenie(path):
     return df
 
 
-def run_fdr():
-    os.makedirs(TABLES_DIR, exist_ok=True)
+def run_fdr(cohorts, tables_dir):
+    os.makedirs(tables_dir, exist_ok=True)
     all_cohorts = []
 
-    for cohort, template in COHORTS.items():
+    for cohort, template in cohorts.items():
         per_mask_frames = []
         for mask in MASKS:
             path = template.format(mask=mask)
@@ -93,7 +111,7 @@ def run_fdr():
                 "CHISQ", "P", "LOG10P", "q_within_mask", "q_within_cohort"]
         cohort_df = cohort_df[cols].sort_values(["mask", "P"])
 
-        out_path = os.path.join(TABLES_DIR, f"{cohort}_gene_burden_BH.tsv")
+        out_path = os.path.join(tables_dir, f"{cohort}_gene_burden_BH.tsv")
         cohort_df.to_csv(out_path, sep="\t", index=False)
 
         n_sig_mask = int((cohort_df["q_within_mask"] < Q_SIG).sum())
@@ -106,12 +124,12 @@ def run_fdr():
         all_cohorts.append(cohort_df)
 
     combined = pd.concat(all_cohorts, ignore_index=True)
-    combined_path = os.path.join(TABLES_DIR, "all_cohorts_gene_burden_BH.tsv")
+    combined_path = os.path.join(tables_dir, "all_cohorts_gene_burden_BH.tsv")
     combined.to_csv(combined_path, sep="\t", index=False)
     print(f"wrote {combined_path}")
 
 
-# ----- Manhattan plots (verbatim logic from manhattan_qq_2.ipynb) --------
+# ----- Manhattan plots ----------------------------------------------------
 
 def diag_labels_in_pixels(ax, rows, xcol, ycol, textfmt,
                            px_step=12, angle_deg=45, max_tries=100,
@@ -164,8 +182,8 @@ def diag_labels_in_pixels(ax, rows, xcol, ycol, textfmt,
     fig.canvas.draw_idle()
 
 
-def load_fai():
-    fai = pd.read_csv(FAI_PATH, sep="\t", header=None, usecols=[0, 1],
+def load_fai(fai_path):
+    fai = pd.read_csv(fai_path, sep="\t", header=None, usecols=[0, 1],
                        names=["CHROM_RAW", "length"],
                        dtype={"CHROM_RAW": str, "length": int})
     fai["CHROM"] = fai["CHROM_RAW"].str.replace(r"^chr", "", regex=True)
@@ -243,16 +261,35 @@ def plot_manhattan(regenie_path, out_png, chrom_order, chrom_sizes):
     print(f"wrote {out_png}")
 
 
-def run_plots():
-    os.makedirs(FIGURES_DIR, exist_ok=True)
-    chrom_order, chrom_sizes = load_fai()
-    for cohort, template in COHORTS.items():
+def run_plots(cohorts, figures_dir, fai_path):
+    os.makedirs(figures_dir, exist_ok=True)
+    chrom_order, chrom_sizes = load_fai(fai_path)
+    for cohort, template in cohorts.items():
         for mask in MASKS:
             regenie_path = template.format(mask=mask)
-            out_png = os.path.join(FIGURES_DIR, f"manhatten_{cohort}_{mask}.png")
+            out_png = os.path.join(figures_dir, f"manhatten_{cohort}_{mask}.png")
             plot_manhattan(regenie_path, out_png, chrom_order, chrom_sizes)
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument(
+        "--regenie_dir", required=True,
+        help="Directory containing the per-cohort REGENIE gene-burden result "
+             "folders (layout described above)")
+    parser.add_argument(
+        "--reference_fai", required=True,
+        help="FASTA index (.fai) of the GRCh38 reference; provides the "
+             "chromosome lengths for the Manhattan x-axis")
+    parser.add_argument(
+        "--out_dir", required=True,
+        help="Output directory; tables/ and figures/ are created inside it")
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
-    run_fdr()
-    run_plots()
+    args = parse_args()
+    cohorts = build_cohorts(args.regenie_dir)
+    run_fdr(cohorts, os.path.join(args.out_dir, "tables"))
+    run_plots(cohorts, os.path.join(args.out_dir, "figures"), args.reference_fai)

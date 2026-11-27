@@ -2,9 +2,23 @@
 set -euo pipefail
 
 
-# Usage: roh_analysis.sh <input.bcf> <threads> <plink_binary> <ROH_out_dir>
-# /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/git_schlesnerlab/complete_workflow_publish/scripts/ROH_analysis.sh /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/results_fALS/input_data/cohort.SNP.vcf.gz 5 /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/PCA_plink/plink /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/fALS
-# /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/git_schlesnerlab/complete_workflow_publish/scripts/ROH_analysis.sh /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie/input_data/cohort.SNP.vcf.gz 5 /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/PCA_plink/plink /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/FTD
+# Runs of homozygosity (ROH) as run for the thesis cohorts, outside the Snakemake workflow.
+#
+# Usage: ROH_analysis.sh <cohort.vcf.gz|bcf> <threads> <plink1.9_binary> <ROH_out_prefix>
+#   <cohort.vcf.gz|bcf>  joint-genotyped cohort file (e.g. results/snp/cohort.SNP.vcf.gz of snakefile_snps)
+#   <ROH_out_prefix>     PLINK prefix; <ROH_out_prefix>.bed/.bim/.fam are written, ROH results go to
+#                        <ROH_out_prefix>/roh.hom, roh.hom.summary, ...
+#
+# Steps:
+#   1. variant QC with bcftools (QUAL > 20; DP > 7 for SNVs, > 10 for indels; allele balance of
+#      heterozygous calls > 0.15 for SNVs, > 0.20 for indels) and conversion to PLINK format
+#   2. PLINK --homozyg with <ROH_out_prefix>/correct.fam, a .fam file with case/control status.
+#      Create it from <ROH_out_prefix>.fam with ROH_fam_adjustment.sh after step 1; if it does not
+#      exist yet, the script stops after step 1.
+# Requires bcftools on the PATH.
+#
+# Example:
+#   ROH_analysis.sh path/to/cohort.SNP.vcf.gz 5 path/to/plink path/to/ROH/fALS
 
 bcf=$1
 threads=$2
@@ -25,8 +39,6 @@ bcftools filter \
 
         
 bcftools index -t --threads "$threads" "$out_vcf"
-
-# --- paths -----------------------------------------------------------------
 
 # 1. convert VCF → PLINK (all samples at once)
 $plink_binary --make-bed \

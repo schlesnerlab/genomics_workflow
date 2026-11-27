@@ -1,28 +1,20 @@
-# Environment for GC-bias quantification and all figure generation in this
-# repository (Python 3.10.8 stack).
-#
-# Versions correspond to Supplementary Table S1 of the thesis
-# ("Software and library versions used in variant calling, association
-# analysis, and ONT direct-RNA data analysis").
-#
-# The existing conda_{snp,cnv,sv,str,mt}.yaml files cover the per-variant-class
-# statistical scripts only; none of them declares matplotlib or seaborn, which
-# every plotting script below requires.
+# Environment for GC-bias quantification and the figures/tables in thesis_analyses/
+# (Python 3.10.8 stack). Versions as listed in Supplementary Table S1 of the thesis
+# unless marked otherwise.
 #
 # Covers:
-#   - compute_gc_bias_score.py
-#   - plot_cnv_counts_vs_gc_bias.py
-#   - plot_str_counts_vs_gc_bias.py
-#   - plot_str_motif_counts_vs_gc_bias.py
-#   - gene_burden_BH_correction.py          (BH tables + Manhattan plots)
-#   - the Manhattan/QQ notebooks and the per-sample mean-coverage histograms
-#
-# The PCA figures are produced in R; see conda_r_pca.yaml.
+#   - scripts/compute_gc_bias_score.py
+#   - thesis_analyses/plot_cnv_counts_vs_gc_bias.py      (also needs bcftools, see conda_snp.yaml)
+#   - thesis_analyses/plot_str_counts_vs_gc_bias.py
+#   - thesis_analyses/plot_str_motif_counts_vs_gc_bias.py
+#   - thesis_analyses/gene_burden_BH_correction.py       (BH tables + Manhattan plots)
+#   - thesis_analyses/genomic_inflation_qq.py            (lambda_GC + QQ plots)
 
 name: plotting_env
 channels:
   - conda-forge
   - bioconda
+  - nodefaults
 dependencies:
   - python=3.10.8
 
@@ -35,14 +27,14 @@ dependencies:
   # --- plotting -------------------------------------------------------
   - matplotlib=3.8.2             # Manhattan, QQ, MAF histograms
   - seaborn=0.13.1               # scatterplot, swarmplot, histplot
+  - tabulate=0.9.0               # report.md of genomic_inflation_qq.py; not listed in Table S1,
+                                 # version of the thesis analysis environment
 
   # --- GC-bias quantification -----------------------------------------
   - deeptools=3.5.4              # computeGCBias
   - ucsc-fatotwobit=480          # 2bit reference required by deepTools
 
-# NOTE ON samtools / bcftools
-# gc_bias_submit.sh additionally calls samtools (CRAM -> BAM conversion for
-# computeGCBias) and bcftools (PASS / QUAL>20 record counts). Both are
-# supplied by the apptainer images listed in README.md (samtools 1.17,
-# bcftools 1.17) and are therefore not declared here: samtools 1.17 requires
-# zlib <1.3, which is mutually exclusive with ucsc-fatotwobit 480.
+# NOTE ON samtools
+# computeGCBias needs BAM input; CRAM files were converted with samtools 1.17 from the
+# Singularity image listed in README.md. samtools 1.17 is not declared here because it
+# requires zlib <1.3, which conflicts with ucsc-fatotwobit 480.

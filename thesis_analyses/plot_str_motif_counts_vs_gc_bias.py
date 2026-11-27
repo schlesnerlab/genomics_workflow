@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """
-Plot per-sample denovo STR counts against the per-sample GC-bias score, for
-one or more cohorts at once, sharing the same x/y axis limits across all of
-them (computed as the max/min across all cohorts given in this invocation) so
-the resulting plots are directly visually comparable.
+Plot per-sample denovo STR motif counts against the per-sample GC-bias score,
+for one or more cohorts at once, sharing the same x/y axis limits across all
+of them (computed as the max/min across all cohorts given in this invocation)
+so the resulting plots are directly visually comparable.
 
-STR counts are computed exactly as described in the thesis methods (variant
-counts, denovo STRs): the number of variant rows in the ExpansionHunterDenovo
-per-sample *.locus.tsv output (excluding the header row).
+STR motif counts are the number of variant rows in the ExpansionHunterDenovo
+per-sample *.motif.tsv output (excluding the header row), found in the
+workflow's variant_calling/STR/denovo folder -- the motif-level profiling
+output, as opposed to the per-locus *.locus.tsv output used by
+plot_str_counts_vs_gc_bias.py.
 
-GC-bias scores are read from a two-column TSV (sample<TAB>score), e.g.
-GC_bias/gc_biased_wo_egypt.tsv, produced from deepTools computeGCBias output.
+GC-bias scores are read from a two-column TSV with a header line
+(sample<TAB>score), as written by scripts/compute_gc_bias_score.py from
+deepTools computeGCBias output.
 
-This is the STR-count counterpart of plot_cnv_counts_vs_gc_bias.py; see that
-script's docstring for a full example invocation with multiple cohorts.
+Samples listed in --gc-critical-samples (one sample ID per line; the samples
+excluded from the thesis analyses as GC-critical) are highlighted in red.
+
+This is the motif-count counterpart of plot_str_counts_vs_gc_bias.py and
+plot_cnv_counts_vs_gc_bias.py; see plot_cnv_counts_vs_gc_bias.py's docstring
+for a full example invocation with multiple cohorts.
 """
 import argparse
 import sys
@@ -24,28 +31,21 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from scipy.stats import spearmanr
 
-DEFAULT_STR_DIRS = [
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_caucasian_reference_hg38/variant_calling/STR/denovo",
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_fALS_hg38/variant_calling/STR/denovo",
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_sALS_hg38/variant_calling/STR/denovo",
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_FTD_hg38/variant_calling/STR/denovo",
-]
-
 # Sentinel value meaning "no whitelist / no gc-critical-samples file for this cohort"
 NONE_TOKEN = "NONE"
 
 
-def find_locus_tsv(sample, str_dirs):
+def find_motif_tsv(sample, str_dirs):
     for d in str_dirs:
-        candidate = Path(d) / f"{sample}.locus.tsv"
+        candidate = Path(d) / f"{sample}.motif.tsv"
         if candidate.is_file():
             return candidate
     return None
 
 
-def count_strs(locus_tsv_path):
-    """Count variant rows in a *.locus.tsv file, excluding the header."""
-    with open(locus_tsv_path) as fh:
+def count_motifs(motif_tsv_path):
+    """Count variant rows in a *.motif.tsv file, excluding the header."""
+    with open(motif_tsv_path) as fh:
         return sum(1 for _ in fh) - 1
 
 
@@ -70,18 +70,18 @@ def load_cohort(gc_bias_tsv, sample_whitelist, gc_critical_samples, str_dirs):
     counts = []
     missing = []
     for sample in gc_df["sample"]:
-        locus_tsv = find_locus_tsv(sample, str_dirs)
-        if locus_tsv is None:
+        motif_tsv = find_motif_tsv(sample, str_dirs)
+        if motif_tsv is None:
             missing.append(sample)
             counts.append(pd.NA)
             continue
-        counts.append(count_strs(locus_tsv))
+        counts.append(count_motifs(motif_tsv))
 
-    gc_df["str_count"] = counts
+    gc_df["motif_count"] = counts
     gc_df["gc_critical"] = gc_df["sample"].isin(critical)
 
     if missing:
-        print(f"WARNING: no .locus.tsv file found for {len(missing)} sample(s), left blank in output: {missing}", file=sys.stderr)
+        print(f"WARNING: no .motif.tsv file found for {len(missing)} sample(s), left blank in output: {missing}", file=sys.stderr)
 
     return gc_df
 
@@ -108,13 +108,14 @@ def main():
     parser.add_argument(
         "--str-dirs",
         nargs="+",
-        default=DEFAULT_STR_DIRS,
-        help="Directories to search (in order) for each sample's <sample>.locus.tsv ExpansionHunterDenovo output (shared across all cohorts)",
+        required=True,
+        help="Directories to search (in order) for each sample's <sample>.motif.tsv ExpansionHunterDenovo output, "
+             "i.e. the workflow's <result_dir>/variant_calling/STR/denovo of every cohort (shared across all cohorts)",
     )
     parser.add_argument(
         "--log-y",
         action="store_true",
-        help="Plot the STR count axis on a log scale",
+        help="Plot the STR motif count axis on a log scale",
     )
     args = parser.parse_args()
 
@@ -144,13 +145,13 @@ def main():
         )
         gc_df.to_csv(args.output_counts[i], sep="\t", index=False)
 
-        plot_df = gc_df.dropna(subset=["str_count"]).copy()
-        plot_df["str_count"] = plot_df["str_count"].astype(int)
+        plot_df = gc_df.dropna(subset=["motif_count"]).copy()
+        plot_df["motif_count"] = plot_df["motif_count"].astype(int)
         plot_df["status"] = plot_df["gc_critical"].map({True: "excluded (GC-critical)", False: "retained"})
 
         # Spearman rank correlation: robust to non-linearity/skew and to ties
         # at gc_bias == 0; doesn't assume linearity/normality like Pearson would.
-        rho, p_value = spearmanr(plot_df["gc_bias"], plot_df["str_count"])
+        rho, p_value = spearmanr(plot_df["gc_bias"], plot_df["motif_count"])
         stats_text = f"Spearman's rho = {rho:.3f} (p = {p_value:.2e}, n = {len(plot_df)})"
         print(stats_text)
         Path(args.output_stats[i]).write_text(stats_text + "\n")
@@ -164,8 +165,8 @@ def main():
 
     # --- Shared axis limits, computed from the max/min across ALL cohorts ---
     x_max = max(c["plot_df"]["gc_bias"].max() for c in cohorts)
-    y_max = max(c["plot_df"]["str_count"].max() for c in cohorts)
-    y_min = min(c["plot_df"]["str_count"].min() for c in cohorts)
+    y_max = max(c["plot_df"]["motif_count"].max() for c in cohorts)
+    y_min = min(c["plot_df"]["motif_count"].min() for c in cohorts)
     xlim = (-0.02 * x_max, x_max * 1.05)
     ylim = (y_min * 0.9, y_max * 1.1) if args.log_y else (0, y_max * 1.05)
     print(f"Shared axis limits across {n} cohort(s): xlim={xlim}, ylim={ylim}")
@@ -184,7 +185,7 @@ def main():
         ax = sns.scatterplot(
             data=c["plot_df"],
             x="gc_bias",
-            y="str_count",
+            y="motif_count",
             hue="status",
             hue_order=["retained", "excluded (GC-critical)"],
             palette={"retained": "grey", "excluded (GC-critical)": "red"},
@@ -196,7 +197,7 @@ def main():
         ax.set_xlim(*xlim)
         ax.set_ylim(*ylim)
         ax.set_xlabel("GC-bias score")
-        ax.set_ylabel("Number of denovo STR locus calls per sample")
+        ax.set_ylabel("Number of denovo STR motif calls per sample")
         ax.legend(title="Sample status")
         ax.text(
             0.03, 0.97, c["stats_text"],

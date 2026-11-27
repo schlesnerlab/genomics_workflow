@@ -1,23 +1,18 @@
+# Environment for the SNV/indel association analysis (snakefile_snps): covariates, regenie input
+# files, burden-mask embeddings (PyTorch) and the ROH post-analysis.
+# Versions as listed in Supplementary Table S1 of the thesis unless marked otherwise.
 name: snp_env
 channels:
   - conda-forge
   - bioconda
-  - pytorch
+  - nodefaults
 dependencies:
-  - python=3.9             # Specify Python version
-  - pandas                 # For data manipulation
-  - numpy                  # For numerical operations
-  - scipy                  # Statistical functions including t-tests
-  - statsmodels            # Statistical models and hypothesis tests
-  - scikit-learn           # For StandardScaler and other ML utilities
-  - pyranges               # Genomic data manipulation
-  - bedtools               # For genomic operations
-  - gawk                   # GNU awk for text processing
-  - bcftools               # For variant calling and manipulation
-  - tabix                  # For indexing tab-delimited files
-  - snakemake              # Workflow management system
-  - pytorch                # PyTorch framework (provides torch, torch.nn, torch.optim)
-  - torchvision            # Optional, for additional PyTorch utilities
-  - samtools               # For SAM/BAM file operations
-  - fisher
-  
+  - python=3.10.8
+  - pandas=2.1.1
+  - numpy=1.26.2
+  - scipy=1.11.4
+  - statsmodels=0.14.1
+  - scikit-learn=1.3.0
+  - pytorch=2.3.1
+  - bcftools=1.17
+  - fisher=0.1.14        # not listed in Table S1; version of the thesis analysis environment

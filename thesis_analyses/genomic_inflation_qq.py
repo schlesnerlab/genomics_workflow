@@ -15,13 +15,33 @@ Single-variant files are ~1 GB / ~11M rows; extraction of the two needed
 columns (CHISQ, LOG10P) is offloaded to awk (fast column scan) and piped
 straight into pandas instead of parsing the whole file in Python.
 
-Writes, under OUT_DIR:
+Inputs (REGENIE step-2 output), expected under --regenie_dir in the layout
+of the thesis REGENIE runs:
+  results_fALS/fALS_ALS.regenie                  single-variant, German fALS
+  results_fALS/fALS_gene_<mask>_ALS.regenie      gene burden, German fALS
+  results_FTD/FTD_FTD.regenie                    single-variant, German FTD
+  results_FTD/FTD_gene_<mask>_FTD.regenie        gene burden, German FTD
+  results/egypt_sALS_ALS.regenie                 single-variant, Egyptian ALS
+  results/egypt_sALS_gene_<mask>_ALS.regenie     gene burden, Egyptian ALS
+The single-variant files are read by column position (CHISQ = column 11,
+LOG10P = column 12, i.e. REGENIE output without an INFO column, as produced
+from PLINK --bed input). Case/control counts per cohort are fixed in COHORTS.
+
+Writes, under --out_dir:
   tables/lambda_summary.tsv            one row per cohort x test (6 tests x 3 cohorts)
   tables/lambda_by_af_threshold.tsv    gene-burden lambda split by AF threshold (supplementary)
   figures/qq_<cohort>_<test>.png       one QQ plot per cohort x test
   report.md                           narrative report with all tables + interpretation
+                                       (the interpretation sections are fixed text
+                                       written for the thesis cohorts)
+
+Example:
+  python genomic_inflation_qq.py \\
+    --regenie_dir path/to/regenie \\
+    --out_dir path/to/genomic_inflation
 """
 
+import argparse
 import os
 import subprocess
 import numpy as np
@@ -31,31 +51,26 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# ----- paths -------------------------------------------------------------
-REGENIE_DIR = "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/regenie"
-OUT_DIR = "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/review_output/deflation"
-TABLES_DIR = os.path.join(OUT_DIR, "tables")
-FIGURES_DIR = os.path.join(OUT_DIR, "figures")
-
 MASKS = ["plof", "mis_hard", "mis_soft", "spl_hard", "spl_soft"]
 
-# cohort -> single-variant file, gene-burden file template, N cases, N controls
+# cohort -> single-variant file, gene-burden file template (both relative to
+# --regenie_dir), N cases, N controls
 COHORTS = {
     "fALS": dict(
-        single=os.path.join(REGENIE_DIR, "results_fALS", "fALS_ALS.regenie"),
-        burden_tmpl=os.path.join(REGENIE_DIR, "results_fALS", "fALS_gene_{mask}_ALS.regenie"),
+        single=os.path.join("results_fALS", "fALS_ALS.regenie"),
+        burden_tmpl=os.path.join("results_fALS", "fALS_gene_{mask}_ALS.regenie"),
         n_cases=150, n_controls=192,
         label="German fALS",
     ),
     "FTD": dict(
-        single=os.path.join(REGENIE_DIR, "results_FTD", "FTD_FTD.regenie"),
-        burden_tmpl=os.path.join(REGENIE_DIR, "results_FTD", "FTD_gene_{mask}_FTD.regenie"),
+        single=os.path.join("results_FTD", "FTD_FTD.regenie"),
+        burden_tmpl=os.path.join("results_FTD", "FTD_gene_{mask}_FTD.regenie"),
         n_cases=52, n_controls=192,
         label="German FTD",
     ),
     "egypt": dict(
-        single=os.path.join(REGENIE_DIR, "results", "egypt_sALS_ALS.regenie"),
-        burden_tmpl=os.path.join(REGENIE_DIR, "results", "egypt_sALS_gene_{mask}_ALS.regenie"),
+        single=os.path.join("results", "egypt_sALS_ALS.regenie"),
+        burden_tmpl=os.path.join("results", "egypt_sALS_gene_{mask}_ALS.regenie"),
         n_cases=50, n_controls=41,
         label="Egyptian ALS",
     ),
@@ -161,19 +176,22 @@ def qq_plot(log10p, out_png, title, lam, m, n_dropped):
 
 # ----- main -----------------------------------------------------------------
 
-def main():
-    os.makedirs(TABLES_DIR, exist_ok=True)
-    os.makedirs(FIGURES_DIR, exist_ok=True)
+def main(regenie_dir, out_dir):
+    tables_dir = os.path.join(out_dir, "tables")
+    figures_dir = os.path.join(out_dir, "figures")
+    os.makedirs(tables_dir, exist_ok=True)
+    os.makedirs(figures_dir, exist_ok=True)
 
     summary_rows = []
     af_rows = []
 
     for cohort, cfg in COHORTS.items():
         print(f"[{cohort}] single-variant test ...")
-        df_sv, n_total, n_dropped = load_single_variant_chisq(cfg["single"])
+        df_sv, n_total, n_dropped = load_single_variant_chisq(
+            os.path.join(regenie_dir, cfg["single"]))
         lam_sv = lambda_gc(df_sv["CHISQ"].to_numpy())
         qq_plot(df_sv["LOG10P"].to_numpy(),
-                os.path.join(FIGURES_DIR, f"qq_{cohort}_single_variant.png"),
+                os.path.join(figures_dir, f"qq_{cohort}_single_variant.png"),
                 f"{cfg['label']} — single-variant (ADD)\n"
                 f"{cfg['n_cases']} cases vs {cfg['n_controls']} controls",
                 lam_sv, len(df_sv), n_dropped)
@@ -184,12 +202,12 @@ def main():
         print(f"  lambda_GC = {lam_sv:.4f}  (m={len(df_sv):,}, dropped={n_dropped:,})")
 
         for mask in MASKS:
-            path = cfg["burden_tmpl"].format(mask=mask)
+            path = os.path.join(regenie_dir, cfg["burden_tmpl"]).format(mask=mask)
             print(f"[{cohort}] gene-burden mask '{mask}' ...")
             df_gb, n_total, n_dropped = load_gene_burden(path)
             lam_gb = lambda_gc(df_gb["CHISQ"].to_numpy())
             qq_plot(df_gb["LOG10P"].to_numpy(),
-                    os.path.join(FIGURES_DIR, f"qq_{cohort}_gene_{mask}.png"),
+                    os.path.join(figures_dir, f"qq_{cohort}_gene_{mask}.png"),
                     f"{cfg['label']} — gene burden ({mask})\n"
                     f"{cfg['n_cases']} cases vs {cfg['n_controls']} controls",
                     lam_gb, len(df_gb), n_dropped)
@@ -205,19 +223,19 @@ def main():
                                      m_tests=len(sub), lambda_GC=lam_af))
 
     summary = pd.DataFrame(summary_rows)
-    summary_path = os.path.join(TABLES_DIR, "lambda_summary.tsv")
+    summary_path = os.path.join(tables_dir, "lambda_summary.tsv")
     summary.to_csv(summary_path, sep="\t", index=False, float_format="%.4f")
     print(f"wrote {summary_path}")
 
     af_summary = pd.DataFrame(af_rows)
-    af_path = os.path.join(TABLES_DIR, "lambda_by_af_threshold.tsv")
+    af_path = os.path.join(tables_dir, "lambda_by_af_threshold.tsv")
     af_summary.to_csv(af_path, sep="\t", index=False, float_format="%.4f")
     print(f"wrote {af_path}")
 
-    write_report(summary, af_summary)
+    write_report(summary, af_summary, out_dir)
 
 
-def write_report(summary, af_summary):
+def write_report(summary, af_summary, out_dir):
     lines = []
     lines.append("# Genomic control inflation factor (lambda_GC) and QQ plots\n")
     lines.append(
@@ -294,9 +312,9 @@ def write_report(summary, af_summary):
         "are ascertained by family history of ALS, so related individuals from "
         "the same pedigree can be enrolled, and related carriers of the same "
         "rare variant are not independent observations for a rare-variant "
-        "test. A cohort-wide relatedness screen for this project "
-        "(`ALS_workflow/relationship_critical.tsv`) did flag several sample "
-        "pairs with substantial kinship, consistent with this — though we have "
+        "test. A cohort-wide relatedness screen for this project did flag "
+        "several sample pairs with substantial kinship, consistent with "
+        "this — though we have "
         "not traced those specific pairs back to the fALS cases here, so this "
         "is a plausible contributing factor rather than a fully confirmed one. "
         "Differences in the rare-variant frequency spectrum of each cohort's "
@@ -337,11 +355,25 @@ def write_report(summary, af_summary):
         "such variants or genes are involved in disease risk.\n"
     )
 
-    report_path = os.path.join(OUT_DIR, "report.md")
+    report_path = os.path.join(out_dir, "report.md")
     with open(report_path, "w") as fh:
         fh.write("\n".join(lines))
     print(f"wrote {report_path}")
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument(
+        "--regenie_dir", required=True,
+        help="Directory containing the per-cohort REGENIE result folders "
+             "(layout described above)")
+    parser.add_argument(
+        "--out_dir", required=True,
+        help="Output directory; tables/, figures/ and report.md are written there")
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
-    main()
+    args = parse_args()
+    main(args.regenie_dir, args.out_dir)

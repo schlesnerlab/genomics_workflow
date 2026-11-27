@@ -11,7 +11,7 @@ control_input: "./results_control/variant_calling/CNV/CNV_germline.vcf.gz"
 out_dir: "./results/cnv/"
 
 PAR: "/path/to/GRCh38_PAR.bed"
-genes: "/path/to/genes.bed"
+genes: "./references/genes.bed"
 bp_around_genes: 100000
 gnomad_plof: "/path/to/gnomad.v4.0.constraint_metrics.tsv"
 
@@ -21,12 +21,15 @@ control_calls: "./results_control/variant_calling/CNV/GATK/ploidy-calls"
 case_crams: "./results_case/preprocessing/recalibrated/"
 control_crams: "./results_control/preprocessing/recalibrated/"
 
+# gnomAD v3.0.1 genome coverage summary
 coverage_file: "./references/gnomad.genomes.r3.0.1.coverage.summary.tsv.bgz"
-constraint_file: "constraint_z_genome_1kb.qc.download.txt.gz"
+# gnomAD genomic constraint z-scores per 1 kb window (Chen et al. 2024)
+constraint_file: "./references/constraint_z_genome_1kb.qc.download.txt.gz"
 
 pLI_treshold: 0.9
 lof_z_score_threshold: 3
 constraint_z_score_threshold: 3
+# Minimum number of case carriers in the case-only analysis (thesis: 5 for fALS, 3 for FTD and Egyptian ALS)
 n_non_reference_min: 5
 
 cov_hom_del: 0.2

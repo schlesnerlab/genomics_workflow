@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "genomics_workflow: case-control analysis of SNVs, indels, CNVs, SVs, STRs and mtDNA variants in whole-genome sequencing cohorts"
+abstract: >-
+  Snakemake workflow that calls small variants, copy-number variants,
+  structural variants, short tandem repeats and mitochondrial variants in
+  a case and a control cohort of aligned whole-genome sequencing data and
+  compares variant frequencies between the cohorts.
+authors:
+  - family-names: Frank
+    given-names: Jonas
+license: MIT
+repository-code: "https://github.com/schlesnerlab/genomics_workflow"
+keywords:
+  - snakemake
+  - whole-genome sequencing
+  - case-control
+  - rare disease
+  - structural variants
+  - short tandem repeats

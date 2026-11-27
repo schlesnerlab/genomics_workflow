@@ -5,7 +5,10 @@ from fisher import pvalue_npy
 from statsmodels.stats.multitest import multipletests
 from collections import Counter
 
-# /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/git_schlesnerlab/complete_workflow_publish/scripts/ROH_analysis.py --input /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/fALS/roh.hom.summary --family /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/family_ids_fALS.txt --len_cases 150 --len_controls 192 --roh_hom /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/fALS.roh.hom --output /hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/ROH/fALS/ROH_analysis_results.txt
+# Per-SNP case/control comparison of ROH counts from PLINK --homozyg output (called by snakefile_snps, rule post_analysis_roh).
+# Example:
+#   python ROH_analysis.py --input roh_hom_summary.txt.gz --roh_hom roh.hom --family family_ids.txt \
+#       --len_cases 150 --len_controls 192 --output ROH_analysis_results.txt
 
 parser = argparse.ArgumentParser(description='ROH analysis script')
 parser.add_argument('--input', type=str, help='Fitlered roh.hom.summary file from Plink with at least one of AFF or UNAFF > 0')

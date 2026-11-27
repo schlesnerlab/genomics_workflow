@@ -5,20 +5,27 @@ more cohorts at once, sharing the same x/y axis limits across all of them
 (computed as the max/min across all cohorts given in this invocation) so the
 resulting plots are directly visually comparable.
 
-CNV counts are computed exactly as in
-ALS_workflow/scripts_setup/qc_metrics/CNV_metrics.sh: for each sample's delly
-CNV call file (*.bcf), the count is the number of records with
-FILTER=="PASS" and QUAL>20.
+CNV counts are the per-sample CNV QC metric used in the thesis: for each
+sample's delly CNV call file (<sample>.bcf in the workflow's
+variant_calling/CNV/delly folder), the count is the number of records with
+FILTER=="PASS" and QUAL>20 (counted with `bcftools view -H`).
 
-GC-bias scores are read from a two-column TSV (sample<TAB>score), e.g.
-GC_bias/gc_biased_wo_egypt.tsv, produced from deepTools computeGCBias output.
+GC-bias scores are read from a two-column TSV with a header line
+(sample<TAB>score), as written by scripts/compute_gc_bias_score.py from
+deepTools computeGCBias output.
+
+Samples listed in --gc-critical-samples (one sample ID per line; the samples
+excluded from the thesis analyses as GC-critical) are highlighted in red.
 
 Example (German fALS+FTD cohort and caucasian control cohort together):
     python plot_cnv_counts_vs_gc_bias.py \\
       --label german caucasian \\
-      --gc-bias-tsv GC_bias/gc_biased_wo_egypt.tsv GC_bias/gc_biased_caucasian_control.tsv \\
-      --sample-whitelist GC_bias/german_fALS_FTD_whitelist.txt GC_bias/caucasian_control_whitelist.txt \\
-      --gc-critical-samples GC_bias/gc_critical_samples_wo_egypt.txt NONE \\
+      --gc-bias-tsv path/to/german_gc_bias.tsv path/to/caucasian_gc_bias.tsv \\
+      --sample-whitelist path/to/german_samples.txt path/to/caucasian_samples.txt \\
+      --gc-critical-samples path/to/german_gc_critical_samples.txt NONE \\
+      --cnv-dirs path/to/results_fALS/variant_calling/CNV/delly \\
+                 path/to/results_FTD/variant_calling/CNV/delly \\
+                 path/to/results_control/variant_calling/CNV/delly \\
       --output-plot german_cnv_vs_gc_bias.png caucasian_cnv_vs_gc_bias.png \\
       --output-counts german_cnv_vs_gc_bias.tsv caucasian_cnv_vs_gc_bias.tsv \\
       --output-stats german_cnv_vs_gc_bias_correlation.txt caucasian_cnv_vs_gc_bias_correlation.txt \\
@@ -34,13 +41,6 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from scipy.stats import spearmanr
 
-DEFAULT_CNV_DIRS = [
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_caucasian_reference_hg38/variant_calling/CNV/delly",
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_fALS_hg38/variant_calling/CNV/delly",
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_sALS_hg38/variant_calling/CNV/delly",
-    "/hpc/gpfs2/scratch/g/bioinf-neuro/frajonas/results_FTD_hg38/variant_calling/CNV/delly",
-]
-
 # Sentinel value meaning "no whitelist / no gc-critical-samples file for this cohort"
 NONE_TOKEN = "NONE"
 
@@ -54,7 +54,7 @@ def find_bcf(sample, cnv_dirs):
 
 
 def count_cnvs(bcf_path, bcftools):
-    """Count CNV records with FILTER==PASS and QUAL>20 (as in CNV_metrics.sh)."""
+    """Count CNV records with FILTER==PASS and QUAL>20."""
     cmd = [bcftools, "view", "-H", "-i", 'FILTER=="PASS" && QUAL>20', str(bcf_path)]
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
@@ -123,8 +123,9 @@ def main():
     parser.add_argument(
         "--cnv-dirs",
         nargs="+",
-        default=DEFAULT_CNV_DIRS,
-        help="Directories to search (in order) for each sample's <sample>.bcf delly CNV call file (shared across all cohorts)",
+        required=True,
+        help="Directories to search (in order) for each sample's <sample>.bcf delly CNV call file, "
+             "i.e. the workflow's <result_dir>/variant_calling/CNV/delly of every cohort (shared across all cohorts)",
     )
     parser.add_argument("--bcftools", default="bcftools", help="Path to the bcftools executable")
     parser.add_argument(

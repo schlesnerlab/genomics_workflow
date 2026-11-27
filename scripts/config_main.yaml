@@ -1,46 +1,55 @@
-# Specify outlines of analysis
+# Configuration of the main workflow (snakefile_main)
 #------------------------------------------------------------------------------------------------------
+# Run the workflow once with "case" and once with "control". Results go to <absolute_path_to_workdir>/results_<case_or_control>
 case_or_control: "case"
-# One sample per line
+# Text file with one sample ID per line. Use the same ID in the "patient" and "sample" columns of the
+# nf-core/sarek samplesheet, without underscores (read-group sample names are "<patient>_<sample>").
 sample_file: "path/to/sample_file.txt"
 
-alignment_format: "bam"
+# Format of the aligned reads produced by nf-core/sarek: "cram" (default) or "bam"
+alignment_format: "cram"
+# SLURM partition for memory-intensive jobs
 high_memory_queue: "epyc-mem"
+
 
 # Specify whether to run regional analysis or genome wide
 #------------------------------------------------------------------------------------------------------
 regional_analysis: "no"  # "yes" or "no"
-# If a regional analysis is to be performed, the user can either specify a bed file or supply a list of genes incl. a number of base pairs around the gene to be considered.
-# Probide regions_bed_file OR genes_list_file with bp extension
+# If a regional analysis is performed, provide either a BED file of regions or a list of genes (one gene symbol
+# per line) that is extended by kbp_extension kilobases on both sides.
 region_or_genes: "regions"  # "regions" or "genes"
-regions_bed_file: "path/to/regions.bed"  # Only used if regional_analysis is "yes"
-genes_list_file: "path/to/genes_list.txt"  # Only used if regional_analysis is "yes"
-kbp_extension: 100  # this in in kbp
-genes: "./references/genes.bed"
+regions_bed_file: "path/to/regions.bed"  # only used if regional_analysis is "yes" and region_or_genes is "regions"
+genes_list_file: "path/to/genes_list.txt"  # only used if regional_analysis is "yes" and region_or_genes is "genes"
+kbp_extension: 100  # in kbp
+genes: "./references/genes.bed"  # BED file with gene coordinates (chr, start, end, gene symbol)
 
 
-
-folder_for_recalibrated: "raw_data"  # Folder where recalibrated crams/bam/sam are stored
-folder_for_marked_duplicates: "marked_duplicates"  # Folder where marked duplicates are stored
+# nf-core/sarek output folders, relative to absolute_path_to_workdir.
+# "{case_or_control}" is replaced by the value above, i.e. sarek is expected to have run with --outdir results_case / results_control.
+# Expected files: <folder_for_recalibrated>/<sample>/<sample>.recal.<cram|bam> and
+#                 <folder_for_marked_duplicates>/<sample>/<sample>.md.<cram|bam> (used for mtDNA calling)
+folder_for_recalibrated: "results_{case_or_control}/preprocessing/recalibrated"
+folder_for_marked_duplicates: "results_{case_or_control}/preprocessing/markduplicates"
 
 
 
 # Specify file paths
 #------------------------------------------------------------------------------------------------------
+# Temporary directory, used if $TMPDIR is not set
 cache_and_temp: "/dev/shm"
 absolute_path_to_workdir: "/enter/path/to/working/directory"
 
-# GATK reference files
+# GATK reference files; all paths below up to rna_central_bed are relative to ref_dir_gatk
 ref_dir_gatk: "path/to/reference/files"
 
 ref_fasta: "Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.fasta"
 ref_dict: "Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta/Homo_sapiens_assembly38.dict"
-# Interval list for haplotypecaller --> has to be adapted if working on exome data
+# Interval list for HaplotypeCaller --> has to be adapted if working on exome data
 intervals_list: "Homo_sapiens/GATK/GRCh38/Annotation/intervals/wgs_calling_regions.hg38.interval_list"
-# Interval list for genomicsDB --> has to be adapted if working on exome data
+# Folder with interval lists 0.interval_list ... <number_of_interval_lists - 1>.interval_list for GenomicsDBImport
+# (can be created with scripts/create_genomicsDB_intervallists.sh) --> has to be adapted if working on exome data
 intervals_list_dir: "Homo_sapiens/GATK/GRCh38/Annotation/intervals/genomicsDB_intervallists"
 number_of_interval_lists: 356
-# Interval list for haplotypecaller --> has to be adapted if working on exome data
 intervals_bed: "Homo_sapiens/GATK/GRCh38/Annotation/intervals/wgs_calling_regions_noseconds.hg38.bed"
 dbsnp_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/dbsnp_146.hg38.vcf.gz"
 snps_1000G_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/1000G_phase1.snps.high_confidence.hg38.vcf.gz"
@@ -48,13 +57,26 @@ snps_hapmap_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/hapmap_3.3.hg38
 snps_omni_1000G_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/1000G_omni2.5.hg38.vcf.gz"
 indel_mill_1000G_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/Mills_and_1000G_gold_standard.indels.hg38.vcf.gz"
 indel_hg38_dir: "Homo_sapiens/GATK/GRCh38/Annotation/GATKBundle/beta/Homo_sapiens_assembly38.known_indels.vcf.gz"
+# Pseudo-autosomal regions of GRCh38 (BED), used by DeepVariant for male samples
+par_bed: "GRCh38_PAR.bed"
+# Separate copy of the reference FASTA for GRIDSS (GRIDSS writes its own index files next to it)
+gridss_ref_fasta: "Homo_sapiens/GATK/GRCh38/Sequence/WholeGenomeFasta_gridss/Homo_sapiens_assembly38.fasta"
+# GRIDSS blacklist (ENCODE unified GRCh38 blacklist)
+gridss_blacklist: "GRCh38_unified_blacklist.bed"
+# RNAcentral ncRNA coordinates (BED, GRCh38), used to extract variants in ncRNA genes
+rna_central_bed: "rna_central_GRCh38.bed.gz"
 
-
+# Absolute paths
+# GATK contig-ploidy priors table for DetermineGermlineContigPloidy
 cpp_table: "/path/to/contig_ploidy_priors.tsv"
-mappability_map:  "path/to/hg38.map.fa.gz"
+# Mappability map for delly CNV calling
+mappability_map: "path/to/hg38.map.fa.gz"
+# ExpansionHunter variant catalog (JSON)
 variant_catalog: "path/to/variant_catalog.json"
-phylogenetic_tree: "name/of/haplogrep/tree/to/be/used/must/be/in/same/dir/as/haplogrep/exec"
-path_to_haplogrep: "path/to/haplogrep"
+# haplogrep3 executable and the phylogenetic tree to use (PhyloTree Build 17.2, rCRS-based); the tree must
+# be installed in the haplogrep3 folder (see `haplogrep3 trees`)
+path_to_haplogrep: "path/to/haplogrep3"
+phylogenetic_tree: "phylotree-rcrs@17.2"
 
 
 #------------------------------------------------------------------------------------------------------
@@ -62,7 +84,7 @@ path_to_haplogrep: "path/to/haplogrep"
 
 # Specify thresholds
 #------------------------------------------------------------------------------------------------------
-# Specify, over how many lists to scatter during CNV calling
+# Number of interval lists to scatter over during HaplotypeCaller and GATK gCNV calling
 scattered_lists: 10
 
 #------------------------------------------------------------------------------------------------------

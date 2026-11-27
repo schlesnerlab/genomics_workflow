@@ -1,42 +1,29 @@
+# Mitochondrial SNV calling (GATK Mutect2, mitochondria mode), contamination check (haplocheck)
+# and haplogroup assignment (haplogrep3).
+# Included from snakefile_main; uses samples, result_dir, mark_dup, ref_fasta, ... defined there.
 
 
-# Import packages
-import os
-import pandas as pd
-
-
-# Instantiate variables
-
-##### FIXED VARIABLES
-# Read sample sheet and extract sample column -> convert to list
-df = pd.read_csv(input_sample_sheet)
-samples = df['sample'].drop_duplicates().tolist()
-
-# Path to cram files with duplicates marked 
+# CRAM/BAM files with duplicates marked (nf-core/sarek: preprocessing/markduplicates/<sample>/<sample>.md.<cram|bam>)
 markdups_cram_dir = mark_dup
 
-
-result_dir = os.path.join(result_dir,"variant_calling/MT_analysis/vcfs")
-result_dir_tmp = os.path.join(result_dir,"variant_calling/MT_analysis/tmp")
-
-
-
-localrules: all, postprocess_SNP_deepvariant_cohort_file
+mt_dir = os.path.join(result_dir, "variant_calling/MT_analysis")
+mt_vcf_dir = os.path.join(mt_dir, "vcfs")
+mt_tmp_dir = os.path.join(mt_dir, "tmp")
 
 
 
-# Consolidate individual samples into a GenomicsDB database
+# Call mtDNA SNVs per sample
 rule call_mt_snvs:
     input:
-        os.path.join(markdups_cram_dir,"{sample}/{sample}.md.cram"),
+        os.path.join(markdups_cram_dir, "{sample}", "{sample}.md." + alignment_format),
     output:
-        os.path.join(result_dir_tmp,"{sample}.vcf.gz"),
+        os.path.join(mt_tmp_dir,"{sample}.vcf.gz"),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 600 * attempt ),
     singularity:
-        os.path.join(container,"gatk.sif")
+        os.path.join(container_dir,"gatk.sif")
     params:
         tmp_dir = tmp_dir,
         ref_fasta = ref_fasta,
@@ -51,17 +38,18 @@ rule call_mt_snvs:
         """
 
 
-rule postprocess_SNP_deepvariant_cohort_file:
+# Set variant IDs to CHROM:POS:REF:ALT so samples can be merged by ID
+rule annotate_mt_snv_ids:
     input:
-        os.path.join(result_dir_tmp,"{sample}.vcf.gz"),
+        os.path.join(mt_tmp_dir,"{sample}.vcf.gz"),
     output:
-        os.path.join(result_dir,"{sample}.vcf.gz"),
+        os.path.join(mt_vcf_dir,"{sample}.vcf.gz"),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
         runtime = lambda wildcards, attempt: ( 600 * attempt ),
     singularity:
-        os.path.join(container,"bcftools.sif")
+        os.path.join(container_dir,"bcftools.sif")
     shell:
         """
         bcftools annotate --set-id '%CHROM:%POS:%REF:%ALT' -O z -o {output} {input}
@@ -70,19 +58,19 @@ rule postprocess_SNP_deepvariant_cohort_file:
         """
 
 
-# Merging of intersected and genotyped samples
+# Merge all samples into one cohort VCF
 rule merge_mt_snvs:
     input:
-        expand(os.path.join(result_dir,"{sample}.vcf.gz"),sample=samples)
+        expand(os.path.join(mt_vcf_dir,"{sample}.vcf.gz"),sample=samples)
     output:
-        os.path.join(result_dir,"variant_calling/MT_analysis/merged.vcf.gz")
+        os.path.join(mt_dir,"merged.vcf.gz")
     threads: lambda wildcards, attempt: ( 5 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 155000 * attempt ),
         runtime = lambda wildcards, attempt: ( 1200 * attempt ),
         partition = high_memory_queue,
     singularity:
-        os.path.join(container,"bcftools.sif")
+        os.path.join(container_dir,"bcftools.sif")
     shell:
         """
         bcftools merge -m id -O z -o {output} {input}
@@ -90,11 +78,15 @@ rule merge_mt_snvs:
         """
 
 
+# Contamination check. The report is for QC only; the merged VCF is not modified.
+# Samples flagged as contaminated (> 3 %) are listed in haplocheck_contaminated_samples.txt and
+# can be added to samples_to_exclude for the MT enrichment analysis (snakefile_mt).
 rule haplocheck:
     input:
-        os.path.join(result_dir,"variant_calling/MT_analysis/merged.vcf.gz")
+        os.path.join(mt_dir,"merged.vcf.gz")
     output:
-        os.path.join(result_dir,"variant_calling/MT_analysis/exclude_samples.txt")
+        report = os.path.join(mt_dir,"haplocheck.txt"),
+        contaminated = os.path.join(mt_dir,"haplocheck_contaminated_samples.txt"),
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),
@@ -103,22 +95,17 @@ rule haplocheck:
         os.path.join(script_sif,"conda_mt.yaml")
     shell:
         """
-        haplocheck {input} --out {output}
-        tail -n +2 {output}  | tr -d '"' | awk -F'\t' '$2=="YES" && $3>0.03 { print $1 }' > ./samples_to_remove.txt
-        in="{input}"
-        out="${{in%.vcf.gz}}_2.vcf.gz"
-        mv "$in" "$out"
-        bcftools view -S ^./samples_to_remove.txt -o {input} "$out"
-        rm ./samples_to_remove.txt "$out"
-        bcftools index {input}
+        haplocheck {input} --out {output.report}
+        tail -n +2 {output.report} | tr -d '"' | awk -F'\\t' '$2=="YES" && $3>0.03 {{ print $1 }}' > {output.contaminated}
         """
 
 
+# Haplogroup assignment
 rule haplogrep:
     input:
-        os.path.join(result_dir,"variant_calling/MT_analysis/merged.vcf.gz")
+        os.path.join(mt_dir,"merged.vcf.gz")
     output:
-        os.path.join(result_dir,"variant_calling/MT_analysis/haplogrep3")
+        os.path.join(mt_dir,"haplogrep3")
     threads: lambda wildcards, attempt: ( 1 * attempt ),
     resources: 
         mem_mb = lambda wildcards, attempt: ( 7500 * attempt ),

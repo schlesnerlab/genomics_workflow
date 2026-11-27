@@ -1,0 +1,14 @@
+# Overrides for the dry-run test (.test/run_dryrun.sh); all paths point to placeholder files in .test/data
+sample_file: ".test/data/samples.txt"
+absolute_path_to_workdir: ".test/data"
+ref_dir_gatk: ".test/data/ref"
+regions_bed_file: ".test/data/ref/regions.bed"
+genes_list_file: ".test/data/ref/genes_list.txt"
+genes: ".test/data/ref/genes.bed"
+number_of_interval_lists: 2
+scattered_lists: 2
+cpp_table: ".test/data/ref/contig_ploidy_priors.tsv"
+mappability_map: ".test/data/ref/hg38.map.fa.gz"
+variant_catalog: ".test/data/ref/variant_catalog.json"
+path_to_haplogrep: "haplogrep3"
+phylogenetic_tree: "test-tree"

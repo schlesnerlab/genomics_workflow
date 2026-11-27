@@ -1,0 +1,25 @@
+name: Workflow dry-run
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  dryrun:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mamba-org/setup-micromamba@v1
+        with:
+          environment-name: snakemake
+          create-args: >-
+            -c conda-forge -c bioconda
+            python=3.10 snakemake-minimal=7.32.4 pulp=2.7.0 pandas=2.1.1
+          cache-environment: true
+
+      - name: Dry-run all Snakefiles
+        run: bash .test/run_dryrun.sh
