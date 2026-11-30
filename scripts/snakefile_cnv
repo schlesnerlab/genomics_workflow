@@ -372,7 +372,7 @@ rule CNV_delly_call:
         """
 
 # Merge called CNVs via delly in list
-# -e neans cnvmode, -p means only variants with a PASS filter, -m stands for min CNV size and -n for max CNV size; n and m might be subject to tuning
+# -e means CNV mode, -p keeps only variants with a PASS filter, -m and -n set the minimum and maximum CNV size
 rule CNV_delly_merge_calls:
     input:
         expand(os.path.join(variant_calling_CNV_delly,"{sample}.bcf"),sample = samples),
@@ -512,7 +512,7 @@ rule CNV_merge_genotyped_intersected_samples:
         """
 
 
-# Transform bcf file to vcf.gz, because MergeVcfs throws error
+# Convert the bcf file to vcf.gz for MergeVcfs
 rule CNV_delly_bcf_to_vcf:
     input:
         os.path.join(result_dir,"variant_calling/CNV/CNV_merged.bcf"),

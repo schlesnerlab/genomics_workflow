@@ -23,7 +23,7 @@ bp_around_genes: 100000
 only_genes: True
 
 # Outlier thresholds (locus and motif level): top case z-score > z-score, more than min_aff affected
-# (unrelated) cases and at most max_ctrl controls. Thesis: 5 / 3 / 3 for the German cohorts,
+# cases and at most max_ctrl controls. Thesis: 5 / 3 / 3 for the German cohorts,
 # 5 / 2 / 2 for the Egyptian ALS cohort.
 z-score: 5
 min_aff: 3

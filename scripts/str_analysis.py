@@ -39,8 +39,7 @@ def generate_new_column_value(row):
     elif value == '0':
         return [ref_value]
     else:
-        # Extract values from another column (assuming column 'other_values' has lists)
-        # Change 'other_values' to the actual column containing lists in your DataFrame
+        # Look up the allele length in other_values (list of the ALT allele lengths)
         if process_value(value) == True:
             return [other_values[int(value)-1]]
         else:
@@ -71,9 +70,9 @@ def merge_rows(group):
 # Extract min, max and sum STR values for each sample
 def substitute_dot_with_zero(value):
     if value == '.':
-        return None # earlier working version: [0]
+        return None
     if value == './.':
-        return None # earlier working version: [0,0]
+        return None
     else:
         return value
 
@@ -136,7 +135,7 @@ def perform_statistical_testing(df, case_cols, control_cols, fam_lookup):
         # drop NaNs
         series_case = pd.Series(collapsed).dropna().astype(float)
 
-        # 3) controls as before
+        # 3) controls
         series_control = pd.to_numeric(row[control_cols], errors='coerce').dropna().astype(float)
 
         # 4) test (if both sides have at least one value)
@@ -157,7 +156,7 @@ def perform_statistical_testing(df, case_cols, control_cols, fam_lookup):
 
 
 def is_not_excluded(value):
-    if value == None: #value == 0 or value == [0] or value == [0, 0] or 
+    if value == None:
         return False
     return True
 
@@ -231,7 +230,7 @@ with open(documentation_file, 'a') as file:
     file.write(f"After filtering for gc_biased samples, Cases file has {df_case.shape[1]} columns. \n")
 
 
-# Drop all variants, which do not have "PASS" as FILTER, drop duplicates ---> could change number of rows and eliminate positions. Difficult, if to compare to distinct groups; furthermore, next to all variants have a PASS filter
+# Keep variants with FILTER=PASS and drop duplicate rows
 df_case = df_case[df_case['FILTER']=='PASS']
 df_case = df_case.drop_duplicates()
 
@@ -321,7 +320,7 @@ for i in samples_control:
 # Calculate the percentage of non-zero values in each row, excluding 'position-code' column
 percentage_non_zero_case = df_case.apply(lambda row: sum(is_not_excluded(x) for x in row.drop('position-code')) / len(row.drop('position-code')), axis=1)
 percentage_non_zero_control = df_control.apply(lambda row: sum(is_not_excluded(x) for x in row.drop('position-code')) / len(row.drop('position-code')), axis=1)
-# Filter the DataFrame to keep rows where more than XX% of the values (excluding 'position-code') are not zero
+# Filter the DataFrame to keep rows where more than 10 % of the values (excluding 'position-code') are not zero
 # Rows with only 0s lead to problems in calculating p-values later on
 cut_off = 0.1
 df_case = df_case[percentage_non_zero_case > cut_off]
@@ -350,8 +349,7 @@ for i in samples_control:
 
 
 
-# ## Below, an inner join is performed. This results in a df keeping only variants, which are listed in both cases and controls. 
-# This is assumed to have a beneficial impact, since all samples are called against the same sites and optimally the same output should be given.
+# ## Below, an inner join is performed. This results in a df keeping only variants, which are listed in both cases and controls.
 # Perform an inner join, to get one df in which common locations are listed
 result_df = pd.merge(df_case, df_control, on='position-code', how='inner')
 
@@ -415,7 +413,7 @@ mean_cases_min = merged_df_min[cases_min].mean(axis=1)
 merged_df_min = merged_df_min[mean_cases_min > merged_df_min['REF'].astype(int)]
 mean_cases_max = merged_df_max[cases_max].mean(axis=1)
 merged_df_max = merged_df_max[mean_cases_max > merged_df_max['REF'].astype(int)]
-# If needed, drop the extra columns from the merge
+# Drop the columns added by the merge
 result_df_min = merged_df_min.drop(columns=['position', 'REF'])
 result_df_min['mean_cases_min'] = mean_cases_min
 result_df_max = merged_df_max.drop(columns=['position', 'REF'])

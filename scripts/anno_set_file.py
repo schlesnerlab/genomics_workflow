@@ -26,7 +26,7 @@ del variants
 
 
 # Drop duplicate columns, where gene_id is NaN and which are only different in gene_id --> one gene got assigned, another copy of the variant is empty for gene_id
-# This goes back to an error later on, when I select variants which have no gene assigned and assign one to it. This leads to duplicate rows, which leads to an error in regenie.
+# (variants without a gene get one assigned further below; duplicate rows are not accepted by regenie)
 # Normalize 'gene_id' column to account for various NaN representations
 merged['gene_id'] = merged['gene_id'].replace(['NaN', 'nan', ''], np.nan)
 # Column to ignore for duplicate check
@@ -49,16 +49,16 @@ merged = merged[~rows_to_drop]
 grouped = merged.groupby('ID').filter(lambda x: len(x) > 1)
 merged = merged[~merged['ID'].isin(grouped['ID'])]
 
-# If there are duplicate entries, the following columns have turned out to contain them. In order to run regenie, only one entry is allowed. This is why all values have to be harmonized to the most deleterious value.
+# regenie accepts one entry per variant: duplicate entries are harmonised to the most deleterious value.
 aggregation_rules = {
-    'Consequence_inframe_insertion': 'max',  # Example: taking the lexicographically smallest value
+    'Consequence_inframe_insertion': 'max',
     'Consequence_splice_region_variant': 'max',
     'Consequence_inframe_deletion': 'max',
     'AbSplice_DNA': 'max',
     'sift_score': 'min',
-    'SpliceAI_delta_score': 'max',  # Example: taking the lexicographically largest value
-    'condel_score': 'max',      # Taking the maximum value
-    'is_plof': 'max',  # Taking the minimum value
+    'SpliceAI_delta_score': 'max',
+    'condel_score': 'max',
+    'is_plof': 'max',
     'Consequence_missense_variant': 'max',
     'alphamissense': 'max',
     'Consequence_protein_altering_variant': 'max',
@@ -157,8 +157,7 @@ existing_columns = [col for col in desired_order if col in merged_genes.columns]
 merged_genes = merged_genes[existing_columns]
 
 # Write AAF file
-aaf_file = merged_genes[['ID','gnomADg_NFE_AF']]#'MAF', 
-#aaf_file['singleton'] = np.where(aaf_file['MAF'] == 0, 1, 0)
+aaf_file = merged_genes[['ID','gnomADg_NFE_AF']]
 aaf_file.to_csv(sys.argv[5], sep=' ', index=False, header=False)
 
 # Drop MAF column
@@ -184,7 +183,7 @@ set_file_anno = merged_genes[['ID','gene_name']]
 set_file = pd.merge(genes_or_rna_extended, set_file_anno, left_on='gene', right_on = 'gene_name', how='right')
 set_file.drop(columns=['gene_name'], inplace = True)
 
-# Fill variants which do not intersect with a gene / RNA / ... with default values, which groups them into one set
+# Fill variants which do not intersect with a gene with default values, which groups them into one set
 set_file['gene'].fillna('non_coding', inplace=True)
 set_file['chr'].fillna('chrY', inplace=True)
 set_file['start'].fillna(0, inplace=True)
@@ -192,7 +191,7 @@ set_file['start'] = set_file['start'].astype(int)
 
 set_file = set_file.groupby(['gene','chr','start'])['ID'].apply(lambda x: ','.join(sorted(set(x)))).reset_index()
 
-# Some RNAs do have duplicates scattered across the genome. This is why i get the same gene name but with diff chr and start values, but variants are always listed from all sites. One entry is sufficient
+# Genes annotated at several genomic locations list the same variants at every location; keep one entry
 set_file = set_file.drop_duplicates(subset=['ID'], keep='first')
 
 # Write set file

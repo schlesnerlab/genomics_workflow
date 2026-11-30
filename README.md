@@ -33,7 +33,7 @@ in detail. Software versions follow the thesis (Supplementary Table S1).
 - [Outputs](#outputs)
 - [Testing](#testing)
 - [Repository layout](#repository-layout)
-- [Known limitations](#known-limitations)
+- [Scope](#scope)
 - [License and citation](#license-and-citation)
 
 ## Overview
@@ -122,7 +122,7 @@ Files used by the analysis stage (defaults in `references/`, configurable in the
 | File | Content | Used by |
 |---|---|---|
 | `references/genes.bed` | GENCODE v45 genes | all |
-| `gnomad.v4.0.constraint_metrics.tsv` | gnomAD v4.0 gene constraint (lof oe, pLI, lof z) | CNV, SV, STR |
+| `gnomad.v4.0.constraint_metrics.tsv` | gnomAD gene constraint metrics (lof oe, pLI, lof z) | CNV, SV, STR |
 | `constraint_z_genome_1kb.qc.download.txt.gz` | gnomAD genomic constraint z-scores per 1 kb | CNV, SV |
 | `gnomad.genomes.r3.0.1.coverage.summary.tsv.bgz` | gnomAD v3.0.1 genome coverage summary | CNV, SV |
 | `GRCh38_PAR.bed` | Pseudo-autosomal regions | CNV, SV |
@@ -156,8 +156,7 @@ read-group sample name `<patient>_<sample>` against the sample ID.
 **Sample list** (`sample_file`): one sample ID per line, one file per cohort.
 
 **Family file** (`family_file_cases`): tab-separated `SampleID<TAB>FamilyID`, no header, cases
-only. Samples that are not listed count as singletons. Related cases are collapsed to one
-representative per family in the analyses.
+only, used to account for related cases. Samples that are not listed count as singletons.
 
 **Samples to exclude** (`samples_to_exclude`, in every stage 2 config): one sample ID per line
 (may be empty); these samples are left out of all case/control analyses. In the thesis, the list
@@ -179,7 +178,7 @@ Edit before the first run:
   `epyc-mem`, `gpu`) are those of the cluster the thesis was run on; `high_memory_queue` and
   `gpu_queue` in the configs must match partitions of your cluster
 
-Thresholds that differed between the thesis cohorts:
+Cohort-specific thresholds used in the thesis:
 
 | Setting | German fALS/FTD | Egyptian ALS |
 |---|---|---|
@@ -295,7 +294,7 @@ tests (coverage, GC bias, PCA, screening for known disease variants) and produce
 tables of the thesis from the workflow outputs; [`thesis_analyses/README.md`](thesis_analyses/README.md)
 lists which script belongs to which figure or table.
 
-## Known limitations
+## Scope
 
 - GRCh38 and WGS only. Comments in `scripts/snakefile_cnv` list what to change for exome data.
 

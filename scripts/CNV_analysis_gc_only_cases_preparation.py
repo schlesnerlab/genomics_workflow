@@ -233,7 +233,7 @@ samples_cases = [item for item in samples_cases if item not in columns_to_drop]
 
 
 
-# Drop variants with at least 10% missing GTs (now considering NaN)
+# Drop variants with more than 10% missing GTs
 
 # Step 1: Count the number of NaN values per row
 nan_counts = df[samples_cases].isna().sum(axis=1)
@@ -250,7 +250,6 @@ rows_to_drop = nan_percentage > 0.10
 # Step 5: Drop these rows from 'df'
 df_cleaned = df[~rows_to_drop].reset_index(drop=True)
 
-# Optionally, update 'df' to 'df_cleaned'
 df = df_cleaned
 
 
@@ -275,7 +274,7 @@ grouping_columns = df.columns.difference(['gene', 'lof.oe', 'lof.pLI', 'lof.z'])
 
 # Set up aggregation dictionary with specific instructions for each column
 agg_dict = {
-    'gene': custom_agg_gene,  # Assuming custom_agg_gene is defined elsewhere to handle 'gene' column
+    'gene': custom_agg_gene,
     'lof.oe': lambda x: custom_agg_lof(x, high=False),  # Looking for the lowest value
     'lof.pLI': lambda x: custom_agg_lof(x, high=True),  # Looking for the highest value
     'lof.z': lambda x: custom_agg_lof(x, high=True)  # Looking for the highest value
@@ -317,16 +316,11 @@ for index, row in df.iterrows():
 indices_to_remove = list(set(indices_to_drop))
 df = df.drop(indices_to_remove)
 
-##### Results of closer evaluation of selected_df of cases:
-#Looks like all postitions, which are affected by a heterozygous / homozygous deletion in all cases, aren't covered by all samples in gnomAD (~max 50% of samples with coverage of 20 or higher). 
-# This is why those positions will be disregarded.
 
 
 
 
 
-# ##### Results of closer evaluation of selected_df of cases:
-# Looks like all postitions, which are affected by a heterozygous / homozygous deletion in all cases, aren't covered by all samples in gnomAD (~max 50% of samples with coverage of 20 or higher). This is why those positions will be disregarded.
 
 
 # Sort columns back to the original order
@@ -426,7 +420,7 @@ df['cPOS'] = df['#CHROM'] + '-' +  df['POS'].astype(str) + '-' + df['END'].astyp
 df = df.sort_values(by=['#CHROM','POS','END'])
 
 
-# ### Get gnomAD_coverage --> approximation, if regions are well covered or not. Not available for chrX.
+# ### gnomAD coverage: indicates whether a region is well covered. Not available for chrX.
 
 # Alter dtypes of columns POS and END
 df = df.astype({'POS': int, 'END': 'int'})
@@ -438,7 +432,7 @@ coverage_df = coverage_df.astype({'chr': str, 'start': int, 'end': int, 'mean': 
 autosomes = [f'chr{i}' for i in range(1, 23)]
 coverage_df = coverage_df[coverage_df['chr'].isin(autosomes)]
 # Calculate the average coverage for normalization
-avg_mean = coverage_df['mean'].mean() # this was calculated once and then not executed again
+avg_mean = coverage_df['mean'].mean()
 
 
 

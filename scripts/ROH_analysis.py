@@ -8,7 +8,7 @@ from collections import Counter
 # Per-SNP case/control comparison of ROH counts from PLINK --homozyg output (called by snakefile_snps, rule post_analysis_roh).
 # Example:
 #   python ROH_analysis.py --input roh_hom_summary.txt.gz --roh_hom roh.hom --family family_ids.txt \
-#       --len_cases 150 --len_controls 192 --output ROH_analysis_results.txt
+#       --len_cases <n_cases> --len_controls <n_controls> --output ROH_analysis_results.txt
 
 parser = argparse.ArgumentParser(description='ROH analysis script')
 parser.add_argument('--input', type=str, help='Fitlered roh.hom.summary file from Plink with at least one of AFF or UNAFF > 0')
@@ -47,9 +47,7 @@ df["p_adjusted"] = multipletests(df["p_two_sided"], method="fdr_bh")[1]
 # ── parameters ──────────────────────────────────────────────────────────
 GAP = 100000        # open a new interval if the next SNP is >100 kb away
 # ─────────────────────────────────────────────────────────────────────────
-# If power is so low and you want to see anything
 hits = df[(df['p_adjusted'] < 0.05)&((df["AFF"]/n_aff)>(df["UNAFF"]/n_unaff))].sort_values(by="p_adjusted")
-# hits = df[(df['p_two_sided'] < 0.05)&((df["AFF"]/n_aff)>(df["UNAFF"]/n_unaff))].sort_values(by="p_two_sided")
 print(f"Found {len(hits)} significant SNPs")
 # 2. sort by chromosome + position
 hits.sort_values(["CHR", "BP"], inplace=True)

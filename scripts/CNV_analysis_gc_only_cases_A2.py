@@ -89,7 +89,7 @@ def fisher_exact_test(cases_alt_allele, cases_all_allele,
     Returns
     -------
     float
-        Two‑sided p‑value from Fisher’s exact test.
+        p-value of Fisher’s exact test.
     """
 
     # derive counts of non-flagged alleles
@@ -116,7 +116,7 @@ def calculate_coverage_deviations(row):
     start = row['cPOS'].split('-')[1]
     end = row['cPOS'].split('-')[2]
     second_end = int(end) + 1000
-    # Give position which should really be analyzed (so the region, where a deletion / duplication / .. should be)
+    # Region of the called deletion/duplication
     position_script = str(chr+':'+str(start)+'-'+str(end))
     position_script_2 = str(chr+':'+str(end)+'-'+str(second_end))
 
@@ -271,7 +271,7 @@ def calculate_coverage_deviations(row):
         samp = fam_to_samples[fam][ratios.index(chosen)]
         collapsed_cases_samples.append(samp)
 
-    # --- DO NOT overwrite n_cases! use the original for allele totals ---
+    # allele totals are based on n_cases
 
     # 5) recompute case allele counts using the *collapsed* ratios
     alt_allele_cases_more = (
@@ -284,7 +284,7 @@ def calculate_coverage_deviations(row):
     )
     total_allele_cases = (n_cases - (len(deviating_samples_cases) - len(collapsed_cases_samples))) * 2
 
-    # 6) run your Fisher‐tests
+    # 6) Fisher's exact tests
     p_value_cov_increased = fisher_exact_test(
         alt_allele_cases_more, total_allele_cases,
         alt_allele_control_more, total_allele_control
@@ -294,7 +294,7 @@ def calculate_coverage_deviations(row):
         alt_allele_control_less, total_allele_control
     )
 
-    # 7) return: keep original n_cases-derived logic but with collapsed lists
+    # 7) return the p-values and the family-collapsed ratio and sample lists
     return (
         p_value_cov_increased,
         p_value_cov_decreased,

@@ -1,8 +1,7 @@
 # Analysis of CNVs
 
-#This is only the analysis of CNVs, which do intersect between cases AND controls.
-#Statistical analysis can only be one step here. Through the intersection, CNV's do not have to completly match --> an other annotation / filtering approach might be appropriate.
-#A separate bed file is created for CNVs, which are ONLY present in cases (those might be reversed to a vcf file and annotated).
+# Case/control test of CNVs observed in both cases and controls. CNVs observed only in cases are
+# analysed by CNV_analysis_gc_only_cases_*.py.
 
 import gzip
 import pandas as pd
@@ -201,7 +200,7 @@ def perform_statistical_testing(df, case_cols, control_cols, fam_lookup):
         # drop NaNs
         series_case = pd.Series(collapsed).dropna().astype(float)
 
-        # 3) controls as before
+        # 3) controls
         series_control = pd.to_numeric(row[control_cols], errors='coerce').dropna().astype(float)
 
         # 4) test (if both sides have at least one value)
@@ -282,7 +281,7 @@ samples_cases = [item for item in samples_cases if item not in columns_to_drop]
 
 
 
-# Drop variants with at least 10% missing GTs (now considering NaN)
+# Drop variants with more than 10% missing GTs
 
 # Step 1: Count the number of NaN values per row
 nan_counts = df[samples_cases + samples_control].isna().sum(axis=1)
@@ -299,7 +298,6 @@ rows_to_drop = nan_percentage > 0.10
 # Step 5: Drop these rows from 'df'
 df_cleaned = df[~rows_to_drop].reset_index(drop=True)
 
-# Optionally, update 'df' to 'df_cleaned'
 df = df_cleaned
 
 
@@ -327,7 +325,7 @@ grouping_columns = df.columns.difference(['gene', 'lof.oe', 'lof.pLI', 'lof.z'])
 
 # Set up aggregation dictionary with specific instructions for each column
 agg_dict = {
-    'gene': custom_agg_gene,  # Assuming custom_agg_gene is defined elsewhere to handle 'gene' column
+    'gene': custom_agg_gene,
     'lof.oe': lambda x: custom_agg_lof(x, high=False),  # Looking for the lowest value
     'lof.pLI': lambda x: custom_agg_lof(x, high=True),  # Looking for the highest value
     'lof.z': lambda x: custom_agg_lof(x, high=True)  # Looking for the highest value
@@ -428,7 +426,7 @@ fam_lookup = dict(zip(fam_df['SampleID'], fam_df['FamilyID']))
 
 
 
-# Calculate p_values for min, max and sum of STRs
+# Mann-Whitney U test per CNV and BH correction
 if len(df) > 0:
     p_values, p_values_adjusted = perform_statistical_testing(df, samples_cases, samples_control, fam_lookup)
     df['p_values'] = p_values
@@ -473,7 +471,7 @@ coverage_df = coverage_df.astype({'chr': str, 'start': int, 'end': int, 'mean': 
 autosomes = [f'chr{i}' for i in range(1, 23)]
 coverage_df = coverage_df[coverage_df['chr'].isin(autosomes)]
 # Calculate the average coverage for normalization
-avg_mean = coverage_df['mean'].mean() # this was calculated once and then not executed again
+avg_mean = coverage_df['mean'].mean()
 
 
 

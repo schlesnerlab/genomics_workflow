@@ -8,7 +8,7 @@ For each cohort x mask, BH is applied within the mask (pooling its three
 AF thresholds, matching one Manhattan plot = one test family) and, for
 reference, also pooled across all five masks of a cohort.
 
-Also regenerates the 15 gene-burden Manhattan plots (5 masks x 3 cohorts):
+Also draws the 15 gene-burden Manhattan plots (5 masks x 3 cohorts):
 -log10(P) of every test against its cumulative GRCh38 position (chr1-22, X;
 chromosome lengths taken from the reference FASTA index), with the three
 most significant tests labelled "<gene>: <AF threshold>". The y-axis
@@ -16,7 +16,7 @@ always extends to at least -log10(5e-8), so all plots share a comparable
 scale.
 
 Inputs (REGENIE step-2 gene-burden output, one file per cohort x mask),
-expected under --regenie_dir in the layout of the thesis REGENIE runs:
+expected under --regenie_dir with these file names:
   results_fALS/fALS_gene_<mask>_ALS.regenie
   results_FTD/FTD_gene_<mask>_FTD.regenie
   results/egypt_sALS_gene_<mask>_ALS.regenie
@@ -229,7 +229,7 @@ def plot_manhattan(regenie_path, out_png, chrom_order, chrom_sizes):
     fig, ax = plt.subplots(figsize=(10, 4))
     ax.scatter(df["pos_cum"], df["minus_log10P"], s=3, alpha=0.6)
 
-    # Draw a line at P = 5e-8 so that autoscale reserves its height, then remove it.
+    # Extend the y-axis to at least -log10(5e-8): draw the line for autoscaling, then remove it.
     sig_line = ax.axhline(-np.log10(ALPHA_GWAS_LINE), linestyle="--", linewidth=1)
 
     for chrom in chrom_order[1:]:

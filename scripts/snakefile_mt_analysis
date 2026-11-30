@@ -80,7 +80,7 @@ rule merge_mt_snvs:
 
 # Contamination check. The report is for QC only; the merged VCF is not modified.
 # Samples flagged as contaminated (> 3 %) are listed in haplocheck_contaminated_samples.txt and
-# can be added to samples_to_exclude for the MT enrichment analysis (snakefile_mt).
+# are excluded from the MT enrichment analyses (snakefile_mt).
 rule haplocheck:
     input:
         os.path.join(mt_dir,"merged.vcf.gz")

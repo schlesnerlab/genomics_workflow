@@ -8,7 +8,7 @@
 #   <cohort.vcf.gz>  joint cohort VCF of cases and controls; sample names must match <outliers.txt>
 #   <outliers.txt>   one sample name per line (first column of outliers.tsv written by PCA.R,
 #                    without the header)
-#   <plink1.9>       PLINK 1.9 binary (the thesis run used v1.90b7.2)
+#   <plink1.9>       PLINK 1.9 binary
 #   <out_dir>        output folder; the PCA is written as <out_dir>/pca_results.eigenvec/.eigenval,
 #                    so `Rscript PCA.R <out_dir> <case_label> <plot_dir>` plots it
 #   [threads]        default 4

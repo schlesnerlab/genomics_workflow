@@ -211,19 +211,19 @@ df['filter'] = ''
 df.loc[df['is_plof'] == 1, 'filter'] = 'plof'
 df_plof = df.loc[df['filter'] == 'plof', ['ID', 'gene_name', 'filter']]
 
-# Mark rows for missense soft threshold.
+# Mark rows for the permissive missense threshold.
 df.loc[df['missense_embedding'] >= 0.14, 'filter'] = 'missense_soft'
 df_missense_soft = df.loc[df['filter'] == 'missense_soft', ['ID', 'gene_name', 'filter']]
 
-# Mark rows for splice soft threshold.
+# Mark rows for the permissive splice threshold.
 df.loc[df['splice_embedding'] >= 0.015, 'filter'] = 'splice_soft'
 df_splice_soft = df.loc[df['filter'] == 'splice_soft', ['ID', 'gene_name', 'filter']]
 
-# Mark rows for missense harsh threshold.
+# Mark rows for the stringent missense threshold.
 df.loc[df['missense_embedding'] >= 0.8, 'filter'] = 'missense_hard'
 df_missense_hard = df.loc[df['filter'] == 'missense_hard', ['ID', 'gene_name', 'filter']]
 
-# Mark rows for splice harsh threshold.
+# Mark rows for the stringent splice threshold.
 df.loc[df['splice_embedding'] >= 0.2, 'filter'] = 'splice_hard'
 df_splice_hard = df.loc[df['filter'] == 'splice_hard', ['ID', 'gene_name', 'filter']]
 
