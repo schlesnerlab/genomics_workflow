@@ -17,8 +17,7 @@ and then tests each variant class for differences between cases and controls: si
 gene-burden association with REGENIE, case/control and case-only analyses of CNVs and SVs, STR
 expansion analyses, mtDNA variant enrichment and runs of homozygosity (ROH).
 
-The workflow was developed for the author's PhD thesis (unpublished), which describes the methods
-in detail. Software versions follow the thesis (Supplementary Table S1).
+The workflow was developed for the author's PhD thesis. Software versions follow the thesis (Supplementary Table S1).
 
 ---
 
