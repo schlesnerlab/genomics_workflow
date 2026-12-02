@@ -85,7 +85,7 @@ Rules that run a container expect the image in `container/`, named exactly as be
 | What | Where | Used by |
 |---|---|---|
 | PLINK 2 (2.00a5.11LM) | `scripts/plink2` | `snakefile_snps` (PCA, REGENIE input) |
-| PLINK 1.9 | `plink` in `scripts/config_snp.yaml` | ROH (`--homozyg` is not available in PLINK 2) |
+| PLINK 1.9 | `scripts/plink` | ROH (`--homozyg` is not available in PLINK 2) |
 | HaploGrep 3 (3.3.2) with PhyloTree 17.2 | `path_to_haplogrep`, `phylogenetic_tree` in `scripts/config_main.yaml` | mtDNA haplogroups |
 | [DeepRVAT](https://github.com/PMBio/deeprvat) (0.1.0) | cloned into `deeprvat/`, with its conda environments `deeprvat_preprocess` and `deeprvat_annotations` and the annotation resources (VEP 109 cache and plugins, CADD, SpliceAI, PrimateAI, AbSplice) | burden-test annotations in `snakefile_snps` |
 
