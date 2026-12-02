@@ -135,33 +135,15 @@ python plot_cnv_counts_vs_gc_bias.py \
 `gc_bias`, `cnv_count` and `gc_critical`, and a text file with Spearman's rho,
 its p-value and n.
 
-## plot_str_counts_vs_gc_bias.py
 
-Same plot for the number of ExpansionHunter Denovo locus calls per sample (data
-rows of `<sample>.locus.tsv`).
-
-**Inputs.** As above, with `--str-dirs` pointing to
-`<result_dir>/variant_calling/STR/denovo` of each cohort.
-
-```bash
-python plot_str_counts_vs_gc_bias.py \
-  --label cohortA cohortB \
-  --gc-bias-tsv path/to/cohortA_gc_bias.tsv path/to/cohortB_gc_bias.tsv \
-  --gc-critical-samples path/to/cohortA_gc_critical.txt NONE \
-  --str-dirs path/to/results_cohortA/variant_calling/STR/denovo \
-             path/to/results_cohortB/variant_calling/STR/denovo \
-  --output-plot cohortA_str_vs_gc.png cohortB_str_vs_gc.png \
-  --output-counts cohortA_str_vs_gc.tsv cohortB_str_vs_gc.tsv \
-  --output-stats cohortA_str_vs_gc_rho.txt cohortB_str_vs_gc_rho.txt
-```
-
-**Outputs.** As above, with the count column `str_count`.
 
 ## plot_str_motif_counts_vs_gc_bias.py
 
 Same plot for the number of ExpansionHunter Denovo motif calls per sample (data
-rows of `<sample>.motif.tsv`). Arguments are identical to
-`plot_str_counts_vs_gc_bias.py`; the count column is `motif_count`.
+rows of `<sample>.motif.tsv`). 
+
+**Inputs.** As above, with `--str-dirs` pointing to
+`<result_dir>/variant_calling/STR/denovo` of each cohort.
 
 ```bash
 python plot_str_motif_counts_vs_gc_bias.py \
@@ -173,15 +155,15 @@ python plot_str_motif_counts_vs_gc_bias.py \
   --output-stats cohortA_motif_vs_gc_rho.txt
 ```
 
+**Outputs.** As above, with the count column `str_count`.
+
 ## PCA.R
 
 Plots PC1 against PC2 of the PLINK 2 PCA computed by rule `plink2_pca` in
 `../snakefile_snps` (`pca_results.eigenvec`/`.eigenval` in the SNV output
 folder) with ggplot2, and flags ancestry outliers beyond 1.5 x IQR of PC1 or PC2.
 The workflow's `sample_map` translates the integer IDs of the PLINK files back to
-sample names. Samples are coloured by the groups in an optional
-`sample<TAB>group` table; without it, 1000 Genomes samples (IDs starting with
-`NA` or `HG`) are labelled as controls.
+sample names. 
 
 ```bash
 Rscript PCA.R path/to/results/snp fALS pca_fALS path/to/sample_map.tsv [groups.tsv]
